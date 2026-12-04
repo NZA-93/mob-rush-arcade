@@ -23,6 +23,7 @@ export function makeRunner(i) {
     i,
     alive: false,
     team: 0,
+    kind: "normal",
     x: 0,
     y: 0,
     prevX: 0,
@@ -40,6 +41,7 @@ export function makeRunner(i) {
     born: -1,
     bomb: false,
     homing: false,
+    beam: false,
     squash: 0,
   };
 }
@@ -65,6 +67,7 @@ export function spawnRunner(state, team, x, y, opts = {}) {
   const speed = team === 0 ? state.tune.playerSpeed : state.tune.enemySpeed;
   r.alive = true;
   r.team = team;
+  r.kind = opts.kind ?? "normal";
   r.x = x;
   r.y = y;
   r.prevX = x;
@@ -82,6 +85,7 @@ export function spawnRunner(state, team, x, y, opts = {}) {
   r.born = state.frame;
   r.bomb = !!opts.bomb;
   r.homing = !!opts.homing;
+  r.beam = !!opts.beam;
   r.squash = 0;
   state.counts[team] += 1;
   return r;
@@ -106,13 +110,15 @@ export function explode(state, x, y) {
     e.hp -= d;
     e.squash = 1;
     state.score += d * SCORE_KILL;
-    if (e.hp <= 0) killRunner(state, e);
+    if (e.hp <= 0) killRunner(state, e, true);
   }
 }
 
-export function killRunner(state, r) {
+export function killRunner(state, r, fromCombat = false) {
   if (!r.alive) return;
   const bomb = r.bomb && r.team === 0;
+  const kind = r.kind;
+  const mask = r.mask;
   const x = r.x;
   const y = r.y;
   const team = r.team;
@@ -120,13 +126,41 @@ export function killRunner(state, r) {
   r.alive = false;
   r.bomb = false;
   r.homing = false;
+  r.beam = false;
+  r.kind = "normal";
   state.counts[team] = Math.max(0, state.counts[team] - 1);
-  state.free.push(r.i);
   addSplat(state, x, y, team, radius);
   if (bomb) explode(state, x, y);
+  if (team === 1 && fromCombat && state.phase === "play") {
+    if (kind === "splitter") {
+      state.sfx.split = 1;
+      burst(state, x, y, "#e879f9", 8, 130);
+      for (const side of [-1, 1]) {
+        spawnRunner(state, 1, clamp(x + side * 11, LANE_L + 8, LANE_R - 8), y, {
+          kind: "normal",
+          vx: side * 44,
+          vy: state.tune.enemySpeed * 1.04,
+          hp: 1,
+          r: 5.4,
+          mask,
+        });
+      }
+    } else if (kind === "boss") {
+      const bonus = 200 * Math.max(1, Math.ceil(state.level / 5));
+      state.score += bonus;
+      state.sfx.boss = 1;
+      state.shake = Math.min(16, state.shake + 6);
+      state.flash = Math.min(1, state.flash + 0.35);
+      state.flashRGB = "255,220,130";
+      burst(state, x, y, "#ffd15a", 18, 220);
+      floatText(state, x, y, "BOSS DOWN +" + bonus, "#ffe08a");
+    }
+  }
+  state.free.push(r.i);
 }
 
 function avoidObstacles(state, r, dt) {
+  if (r.beam) return;
   const list = state.obstacles;
   const dir = r.team === 0 ? -1 : 1;
   for (let i = 0; i < list.length; i++) {
@@ -141,12 +175,13 @@ function avoidObstacles(state, r, dt) {
     const mid = o.x + o.w * 0.5;
     const target = r.x < mid ? o.x - r.r - 4 : o.x + o.w + r.r + 4;
     const dx = target - r.x;
-    const step = Math.sign(dx) * Math.min(Math.abs(dx), 240 * dt);
+    const step = Math.sign(dx) * Math.min(Math.abs(dx), (o.bumper ? 300 : 240) * dt);
     r.x += step;
   }
 }
 
 function ejectObstacles(state, r) {
+  if (r.beam) return;
   const list = state.obstacles;
   for (let i = 0; i < list.length; i++) {
     const o = list[i];
@@ -157,7 +192,8 @@ function ejectObstacles(state, r) {
       r.y < o.y + o.h + r.r
     ) {
       const mid = o.x + o.w * 0.5;
-      r.x += r.x < mid ? -8 : 8;
+      const push = o.bumper ? 12 : 8;
+      r.x += r.x < mid ? -push : push;
       r.y += r.team === 0 ? 5 : -5;
     }
   }
@@ -246,8 +282,10 @@ function fight(state, a, b) {
     state.bursts += 1;
     burst(state, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5, "#ffe7a8", state.bursts < 8 ? 6 : 3, 100);
   }
-  if (a.hp <= 0) killRunner(state, a);
-  if (b.hp <= 0) killRunner(state, b);
+  const aDead = a.hp <= 0;
+  const bDead = b.hp <= 0;
+  if (bDead) killRunner(state, b, true);
+  if (aDead) killRunner(state, a, true);
 }
 
 export function collide(state) {
@@ -266,7 +304,7 @@ export function collide(state) {
 
   for (let i = 0; i < MAX_RUNNERS; i++) {
     const a = runners[i];
-    if (!a.alive || a.team !== 0) continue;
+    if (!a.alive || a.team !== 0 || a.born === state.frame) continue;
     const cx = (a.x / CELL) | 0;
     const cy = (a.y / CELL) | 0;
     let stop = false;
@@ -280,12 +318,12 @@ export function collide(state) {
         while (idx !== -1 && !stop) {
           const b = runners[idx];
           const nxt = nextIx[idx];
-          if (b.alive && b.team === 1) {
+          if (b !== a && b.alive && b.team === 1 && b.born !== state.frame) {
             const dx = a.x - b.x;
             const dy = a.y - b.y;
             const rad = a.r + b.r;
             if (dx * dx + dy * dy <= rad * rad) fight(state, a, b);
-            if (!a.alive) stop = true;
+            if (!a.alive || a.team !== 0 || a.born === state.frame) stop = true;
           }
           idx = nxt;
         }
@@ -329,18 +367,30 @@ export function boundaries(state) {
         state.bursts += 1;
         burst(state, r.x, r.y, "#9aefff", 5, 90);
       }
-      if (r.hp <= 0) killRunner(state, r);
+      if (r.hp <= 0) killRunner(state, r, true);
       else r.y = state.loseY - 32;
       if (state.shieldHp <= 0) state.shieldT = 0;
     } else if (r.team === 1 && r.y >= state.loseY) {
       if (state.phase === "play") leaked = true;
-      killRunner(state, r);
+      killRunner(state, r, false);
     }
   }
 
   if (state.dmgFloat > 0) {
     floatText(state, VIEW_W * 0.5, state.layout.baseY + 16, "-" + state.dmgFloat, "#ffe1c4");
     state.dmgFloat = 0;
+  }
+
+  // Boss base phase thresholds at 66% and 33% HP spawn a Boss Titan.
+  if (state.phase === "play" && state.isBoss && state.base.hp > 0 && state.base.max > 0) {
+    const frac = state.base.hp / state.base.max;
+    if (frac <= 0.66 && state.bossPhase < 1) {
+      state.bossPhase = 1;
+      spawnBossTitan(state);
+    } else if (frac <= 0.33 && state.bossPhase < 2) {
+      state.bossPhase = 2;
+      spawnBossTitan(state);
+    }
   }
 
   if (state.phase === "play" && state.base.hp <= 0) {
@@ -366,15 +416,79 @@ export function boundaries(state) {
   }
 }
 
+export function hasAliveBoss(state) {
+  for (let i = 0; i < MAX_RUNNERS; i++) {
+    const r = state.runners[i];
+    if (r.alive && r.team === 1 && r.kind === "boss") return true;
+  }
+  return false;
+}
+
+export function spawnBossTitan(state) {
+  const y = state.layout.baseBottom + 14;
+  const x = VIEW_W * 0.5 + (state.rng() * 2 - 1) * 48;
+  const hp = state.tune.bossHp;
+  const titan = spawnRunner(state, 1, x, y, {
+    kind: "boss",
+    giant: true,
+    hp,
+    maxHp: hp,
+    r: 16,
+    vx: 0,
+    vy: state.tune.enemySpeed * 0.48,
+    bias: 0,
+  });
+  if (titan) {
+    state.sfx.boss = 1;
+    state.shake = Math.min(14, state.shake + 4);
+    burst(state, x, y, "#ff5070", 14, 170);
+    floatText(state, VIEW_W * 0.5, y + 26, "BOSS TITAN!", "#ffd0dc");
+  }
+  return titan;
+}
+
 export function spawnEnemies(state) {
-  const n = state.tune.spawnCount;
+  const tune = state.tune;
+  const baseCount = tune.spawnCount;
+  const budget = state.isBoss && hasAliveBoss(state) ? Math.max(1, Math.ceil(baseCount * 0.5)) : baseCount;
   const y = state.layout.baseBottom + 8;
-  for (let i = 0; i < n; i++) {
+  let spent = 0;
+  while (spent < budget) {
     const x = LANE_L + 16 + state.rng() * (LANE_R - LANE_L - 32);
+    const roll = state.rng();
+    let kind = "normal";
+    let hp = 1;
+    let r = 6.5;
+    let speedMul = 1;
+    let cost = 1;
+    if (roll < tune.splitterChance && spent + 3 <= budget) {
+      kind = "splitter";
+      hp = 2;
+      r = 8.4;
+      speedMul = 0.9;
+      cost = 3;
+    } else if (roll < tune.splitterChance + tune.armoredChance && spent + 2 <= budget) {
+      kind = "armored";
+      hp = tune.armoredHp;
+      r = 9.2;
+      speedMul = 0.78;
+      cost = 2;
+    } else if (roll < tune.splitterChance + tune.armoredChance + tune.fastChance) {
+      kind = "fast";
+      hp = 1;
+      r = 5.4;
+      speedMul = Math.min(1.22, 150 / Math.max(1, tune.enemySpeed));
+      cost = 1;
+    }
     spawnRunner(state, 1, x, y, {
-      vx: (state.rng() * 2 - 1) * 20,
-      vy: state.tune.enemySpeed * (0.94 + state.rng() * 0.12),
+      kind,
+      hp,
+      maxHp: hp,
+      r,
+      vx: (state.rng() * 2 - 1) * (kind === "fast" ? 34 : 20),
+      vy: tune.enemySpeed * speedMul * (0.94 + state.rng() * 0.12),
     });
+    spent += cost;
   }
 }
 

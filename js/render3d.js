@@ -43,9 +43,14 @@ const BLUE = new Color("#2f8cff");
 const BLUE_HOT = new Color("#8fd0ff");
 const RED = new Color("#ff3352");
 const RED_DIM = new Color("#c4203c");
+const FAST_RED = new Color("#ff7038");
+const ARMOR_RED = new Color("#9e1f3a");
+const SPLIT_RED = new Color("#d946ef");
+const BOSS_RED = new Color("#ff1848");
 const GOLD = new Color("#ffd15a");
 const BOMB = new Color("#ff8a2a");
 const PIERCE = new Color("#d7f1ff");
+const BEAM = new Color("#5affd4");
 const ICE = new Color("#9aefff");
 const tmpColor = new Color();
 
@@ -627,10 +632,24 @@ export function createView(canvas) {
       squashArray[n] = r.squash || 0;
       stretchArray[n] = stretch;
       if (r.team === 1) {
-        tmpColor.copy(freeze ? ICE : RED);
-        if (!freeze && r.hp > 1) tmpColor.lerp(RED_DIM, 0.25);
+        if (freeze) {
+          tmpColor.copy(ICE);
+        } else if (r.kind === "boss") {
+          tmpColor.copy(BOSS_RED).lerp(GOLD, 0.25 + 0.2 * Math.sin((state.time || 0) * 8));
+        } else if (r.kind === "splitter") {
+          tmpColor.copy(SPLIT_RED);
+        } else if (r.kind === "armored") {
+          tmpColor.copy(ARMOR_RED);
+        } else if (r.kind === "fast") {
+          tmpColor.copy(FAST_RED);
+        } else {
+          tmpColor.copy(RED);
+          if (r.hp > 1) tmpColor.lerp(RED_DIM, 0.25);
+        }
       } else if (r.giant) {
         tmpColor.copy(GOLD);
+      } else if (r.beam) {
+        tmpColor.copy(BEAM);
       } else if (r.bomb) {
         tmpColor.copy(BOMB);
       } else if (r.maxHp >= 6) {
@@ -729,9 +748,10 @@ export function createView(canvas) {
       slot.left.material = slot.right.material = slot.bar.material = mat;
       const flash = g.flash || 0;
       mat.emissiveIntensity = 0.55 + flash * 0.8;
-      const key = `${g.label}|${bad ? "b" : "g"}`;
+      const labelText = g.boost ? `${g.label} >>` : g.pulse ? `* ${g.label} *` : g.label;
+      const key = `${labelText}|${bad ? "b" : g.boost ? "z" : "g"}`;
       if (slot.key !== key) {
-        paintLabel(liveMap(slot.label.material, 256, 96), g.label, bad ? "#ffd0dc" : "#e9fff4");
+        paintLabel(liveMap(slot.label.material, 256, 96), labelText, bad ? "#ffd0dc" : g.boost ? "#9ef6ff" : "#e9fff4");
         slot.key = key;
       }
       slot.label.position.set(0, 1.02, 0);
@@ -863,7 +883,9 @@ export function createView(canvas) {
 
     let bannerText = "";
     if (state.phase === "clear") bannerText = "CLEARED";
-    else if (state.introT > 0.05 && state.phase === "play") bannerText = `LEVEL ${state.level}`;
+    else if (state.introT > 0.05 && state.phase === "play") {
+      bannerText = state.isBoss ? `BOSS · L${state.level}` : `LEVEL ${state.level}`;
+    }
     if (bannerText) {
       const p = world(VIEW_W * 0.5, layout.viewH * 0.42, layout);
       showSprite(banner, bannerText, "#f4f7ff", p.x, 1.3, p.z, 2.4, 0.7, state.phase === "clear" ? 1 : state.introT);
@@ -914,10 +936,26 @@ export function createView(canvas) {
     if (disposeGpu) renderer.renderLists.dispose();
   }
 
+  let appliedZone = "";
+
+  function applyZone(zone) {
+    if (!zone || zone.id === appliedZone) return;
+    appliedZone = zone.id;
+    const p = zone.palette;
+    scene.background.setHex(p.bg);
+    scene.fog.color.setHex(p.bg);
+    renderer.setClearColor(p.bg, 1);
+    ground.material.color.setHex(p.ground);
+    railMat.color.setHex(p.rail);
+    fort.material.color.setHex(p.fort);
+    battlement.material.color.setHex(p.battlement);
+  }
+
   function draw(state) {
     const gl = renderer.getContext();
     if (!gl || gl.isContextLost()) return;
     if (state.quality !== applied) applyQuality(state.quality);
+    if (state.zone) applyZone(state.zone);
     jellyUniforms.uTime.value = state.time || 0;
     jellyUniforms.uWobble.value = state.reduced ? 0.25 : 1;
     placeCamera(state);

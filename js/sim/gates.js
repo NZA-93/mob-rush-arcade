@@ -20,6 +20,31 @@ export function columnAim(state, col) {
   return g ? g.x + g.w * 0.5 : state.cannonX;
 }
 
+function labelFor(kind, value) {
+  if (kind === "mul") return "x" + value;
+  if (kind === "add") return "+" + value;
+  if (kind === "sub") return "-" + value;
+  return "/" + value;
+}
+
+export function tickGates(state, dt) {
+  for (let i = 0; i < state.gates.length; i++) {
+    const g = state.gates[i];
+    if (!g.pulse) continue;
+    g.pulse.timer += dt;
+    if (g.pulse.timer < g.pulse.period) continue;
+    g.pulse.timer -= g.pulse.period;
+    g.pulse.alt = !g.pulse.alt;
+    g.kind = g.pulse.alt ? g.pulse.bKind : g.pulse.aKind;
+    g.value = g.pulse.alt ? g.pulse.bValue : g.pulse.aValue;
+    g.label = labelFor(g.kind, g.value);
+    g.budget = g.kind === "sub" ? g.value : 0;
+    g.pass = 0;
+    g.triggered = false;
+    g.flash = 0.85;
+  }
+}
+
 /**
  * Gates rewrite the crowd. Multipliers clone bodies (giants double their
  * strength instead). +N dumps extras once, to whoever touches it first.
@@ -27,17 +52,29 @@ export function columnAim(state, col) {
  */
 export function applyGate(state, r, g) {
   g.flash = 1;
+  if (g.boost && r.team === 0) {
+    const cap = -state.tune.playerSpeed * 1.45;
+    r.vy = Math.max(cap, r.vy * 1.32);
+    burst(state, r.x, r.y, "#7ce8ff", 3, 90);
+  }
   if (g.kind === "mul") {
-    if (r.giant) {
+    if (r.kind === "boss") {
+      r.hp = Math.min(80, r.hp + 6);
+      r.maxHp = Math.max(r.maxHp, r.hp);
+    } else if (r.giant) {
       r.hp = Math.min(80, r.hp * g.value);
       r.maxHp = r.hp;
     } else {
       for (let k = 1; k < g.value; k++) {
         spawnRunner(state, r.team, r.x + (state.rng() * 2 - 1) * 12, r.y + (r.team === 0 ? -7 : 7), {
+          kind: r.kind,
           vx: (state.rng() * 2 - 1) * 28,
           vy: r.vy * (0.94 + state.rng() * 0.1),
           mask: r.mask,
-          hp: 1,
+          hp: r.team === 1 ? Math.min(2, r.hp) : 1,
+          r: r.r,
+          beam: r.beam,
+          homing: r.homing,
         });
       }
     }

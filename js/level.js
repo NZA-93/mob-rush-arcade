@@ -1,5 +1,6 @@
 import { LANE_L, LANE_R, VIEW_W } from "./constants.js";
 import { mulberry32 } from "./rng.js";
+import { zoneFor } from "./zones.js";
 
 /**
  * Difficulty curve. Every stat that should hurt more at higher levels lives here.
@@ -7,10 +8,16 @@ import { mulberry32 } from "./rng.js";
  */
 export function tuneFor(level) {
   const L = Math.max(1, level);
+  const zone = zoneFor(L);
   const quad = L * Math.min(L, 22);
+  const fastChance = L < 4 ? 0 : Math.min(0.24, (L - 3) * 0.018);
+  const armoredChance = L < 7 ? 0 : Math.min(0.22, (L - 6) * 0.013 + (zone.mechanic === "elite" ? 0.04 : 0));
+  const splitterChance = L < 11 ? 0 : Math.min(0.18, (L - 10) * 0.012 + (zone.mechanic === "swarm" ? 0.05 : 0));
   return {
     level: L,
-    baseHp: Math.round(460 + L * 54 + quad * 3.1),
+    zone,
+    isBoss: zone.isBoss,
+    baseHp: Math.round(370 + L * 68 + quad * 3.4),
     enemySpeed: Math.min(138, 58 + L * 3.2),
     playerSpeed: 236,
     spawnEvery: Math.max(0.32, 0.8 - L * 0.022),
@@ -19,11 +26,16 @@ export function tuneFor(level) {
     gateRows: Math.min(5, 2 + Math.floor((L - 1) / 3)),
     moveChance: L < 3 ? 0 : Math.min(0.82, (L - 2) * 0.11),
     obstacleCount: L < 4 ? 0 : Math.min(3, Math.floor((L - 2) / 3)),
-    obstacleSpeed: 28 + L * 4.2,
+    obstacleSpeed: (28 + L * 4.2) * (zone.mechanic === "elite" ? 1.12 : zone.mechanic === "swarm" ? 1.15 : 1),
     fireEvery: Math.max(0.05, 0.08 - L * 0.0006),
     chargePerShot: 5.25,
     giantHp: Math.min(24, 8 + Math.floor(L * 0.7)),
     windup: Math.max(0.45, 0.68 - L * 0.01),
+    fastChance,
+    armoredChance,
+    armoredHp: Math.min(4, 2 + Math.floor(Math.max(0, L - 6) / 14)),
+    splitterChance,
+    bossHp: Math.min(36, 10 + Math.round(L * 0.65)),
   };
 }
 
@@ -406,11 +418,12 @@ function ensureFair(gates, cols, level, tune) {
  * Columns line up into lanes. Some rows slide. Later levels add red gates
  * and moving blocks.
  */
-export function generateLevel(level, layout) {
-  const rng = mulberry32(Math.imul(level, 10007) + 13);
+export function generateLevel(level, layout, seedOffset = 0) {
+  const rng = mulberry32((Math.imul(level, 10007) + 13 + Math.imul(seedOffset | 0, 2654435761)) >>> 0);
   const tune = tuneFor(level);
-  const zone = Math.max(120, layout.gateZoneBot - layout.gateZoneTop);
-  const maxRows = Math.max(2, Math.min(5, Math.floor(zone / 76)));
+  const zone = tune.zone;
+  const zoneH = Math.max(120, layout.gateZoneBot - layout.gateZoneTop);
+  const maxRows = Math.max(2, Math.min(5, Math.floor(zoneH / 76)));
   const rows = Math.min(tune.gateRows, maxRows);
   const cols = level >= 8 && rng() < 0.42 ? 3 : 2;
   const draftBest = Math.floor(rng() * cols);
@@ -475,6 +488,28 @@ export function generateLevel(level, layout) {
 
   const bestCol = ensureFair(gates, cols, level, tune);
 
+  // Zone signature gate mechanics without violating the best-column fairness guarantee.
+  if (zone.mechanic === "pulse") {
+    const candidate = gates.find((g) => g.col !== bestCol && g.t >= 0.5 && g.t < 1) ||
+      gates.find((g) => g.col !== bestCol && g.t < 0.5);
+    if (candidate) {
+      const altKind = candidate.kind === "sub" || candidate.kind === "div" ? "add" : "mul";
+      const altValue = altKind === "add" ? 10 : 2;
+      candidate.pulse = {
+        aKind: candidate.kind,
+        aValue: candidate.value,
+        bKind: altKind,
+        bValue: altValue,
+        period: 3.4,
+        timer: 0,
+        alt: false,
+      };
+    }
+  } else if (zone.mechanic === "boost") {
+    const candidate = gates.find((g) => g.col === bestCol && g.t >= 0.5 && g.kind !== "sub" && g.kind !== "div");
+    if (candidate) candidate.boost = true;
+  }
+
   const obstacles = [];
   const gapCount = Math.max(0, rows - 1);
   const want = Math.min(tune.obstacleCount, gapCount);
@@ -486,7 +521,8 @@ export function generateLevel(level, layout) {
     const t0 = rows === 1 ? 0.4 : r0 / (rows - 1);
     const t1 = rows === 1 ? 0.7 : (r0 + 1) / (rows - 1);
     const t = (t0 + t1) * 0.5;
-    const w = 52 + rng() * 34;
+    const rawW = 52 + rng() * 34;
+    const w = zone.mechanic === "swarm" ? rawW * 0.85 : rawW;
     const h = 18;
     const minX = LANE_L + 6;
     const maxX = LANE_R - 6 - w;
@@ -500,10 +536,11 @@ export function generateLevel(level, layout) {
       vx: moving ? (rng() < 0.5 ? -1 : 1) * tune.obstacleSpeed : 0,
       minX,
       maxX: Math.max(minX, maxX),
+      bumper: zone.mechanic === "boost",
     });
   }
 
-  return { tune, gates, obstacles, motions, cols, rows, bestCol };
+  return { tune, zone, isBoss: zone.isBoss, gates, obstacles, motions, cols, rows, bestCol };
 }
 
 export function placeGateY(t, layout) {

@@ -227,6 +227,7 @@ function syncHud(force) {
   if (state.shot) bits.push(`${BUFFS[state.shot.id].name} ${Math.ceil(state.shot.t)}s`);
   if (state.shieldT > 0) bits.push(`SHIELD ${Math.ceil(state.shieldT)}s`);
   if (state.freezeT > 0) bits.push(`FREEZE ${Math.ceil(state.freezeT)}s`);
+  if (state.overdriveT > 0) bits.push(`GIANT+ ${Math.ceil(state.overdriveT)}s`);
   if (state.chargeReady) bits.push("GIANT");
   const line = bits.join("   ");
   if (line !== shownBuff) {

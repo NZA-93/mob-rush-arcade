@@ -7,6 +7,7 @@ export function resetBuffs(state) {
   state.shieldT = 0;
   state.shieldHp = 0;
   state.freezeT = 0;
+  state.overdriveT = 0;
 }
 
 export function tickBuffs(state, dt) {
@@ -22,6 +23,7 @@ export function tickBuffs(state, dt) {
     }
   }
   if (state.freezeT > 0) state.freezeT = Math.max(0, state.freezeT - dt);
+  if (state.overdriveT > 0) state.overdriveT = Math.max(0, state.overdriveT - dt);
 }
 
 export function shotId(state) {
@@ -35,6 +37,8 @@ export function shotInterval(state) {
   if (id === "bomb") return every * 1.85;
   if (id === "pierce") return every * 1.45;
   if (id === "spread") return every * 1.2;
+  if (id === "clone") return every * 1.15;
+  if (id === "laser") return every * 1.35;
   return every;
 }
 
@@ -42,7 +46,7 @@ function noteShot(state, recoil) {
   state.sfx.shoot = 1;
   state.muzzle = 1;
   state.recoil = recoil;
-  const chargeScale = shotId(state) === "rapid" ? 0.55 : 1;
+  const chargeScale = (shotId(state) === "rapid" ? 0.55 : 1) * (state.overdriveT > 0 ? 2.4 : 1);
   state.charge += state.tune.chargePerShot * chargeScale;
   if (state.charge >= 100) {
     state.charge = 100;
@@ -105,6 +109,37 @@ export function fire(state) {
     if (spawned) {
       noteShot(state, 8);
       burst(state, state.cannonX, y, "#ffb15a", 6, 80);
+    }
+    return;
+  }
+
+  if (id === "clone") {
+    const speed = state.tune.playerSpeed;
+    let any = false;
+    for (const off of [-9, 9]) {
+      const x = clamp(state.cannonX + off, LANE_L + 10, LANE_R - 10);
+      const spawned = spawnRunner(state, 0, x, y, {
+        vx: (state.rng() * 2 - 1) * 8,
+        vy: -speed * (0.98 + state.rng() * 0.06),
+      });
+      if (spawned) any = true;
+    }
+    if (any) noteShot(state, 5.5);
+    return;
+  }
+
+  if (id === "laser") {
+    const spawned = spawnRunner(state, 0, state.cannonX, y, {
+      vx: 0,
+      vy: -state.tune.playerSpeed * 1.65,
+      hp: 4,
+      maxHp: 4,
+      r: 8.5,
+      beam: true,
+    });
+    if (spawned) {
+      noteShot(state, 6);
+      state.sfx.beam = 1;
     }
     return;
   }

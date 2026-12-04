@@ -8,9 +8,12 @@ const CONTINUOUS_BUDGET_S = 1200;
 const DT = 1 / 60;
 
 const CARD_PRIORITY = {
-  freeze: 7,
-  shield: 6,
+  freeze: 8,
+  shield: 7,
+  overdrive: 6,
   bomb: 5,
+  laser: 5,
+  clone: 4,
   spread: 4,
   rapid: 3,
   pierce: 2,

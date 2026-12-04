@@ -85,6 +85,10 @@ export function takeCard(state, card) {
     state.sfx.freeze = 1;
     return;
   }
+  if (card.kind === "overdrive") {
+    state.overdriveT = info.dur;
+    return;
+  }
   state.shot = { id: card.kind, t: info.dur, max: info.dur };
 }
 

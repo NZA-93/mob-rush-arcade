@@ -12,6 +12,9 @@ export function createAudio() {
     pick: 0,
     bomb: 0,
     freeze: 0,
+    boss: 0,
+    split: 0,
+    beam: 0,
   };
   let ctx = null;
   let master = null;
@@ -134,6 +137,18 @@ export function createAudio() {
     if (sfx.freeze && throttled("freeze", 0.2)) {
       tone(1400, 0.12, "sine", 0.04, 700);
       tone(1800, 0.16, "triangle", 0.03, 900, 0.04);
+    }
+    if (sfx.boss && throttled("boss", 0.25)) {
+      tone(65, 0.34, "sawtooth", 0.07, 42);
+      tone(130, 0.28, "square", 0.04, 82, 0.06);
+      noise(0.18, 0.06, 160);
+    }
+    if (sfx.split && throttled("split", 0.09)) {
+      tone(420, 0.08, "triangle", 0.05, 680);
+      tone(580, 0.09, "sine", 0.04, 340, 0.04);
+    }
+    if (sfx.beam && throttled("beam", 0.08)) {
+      tone(980, 0.07, "sawtooth", 0.035, 360);
     }
     if (sfx.win) {
       tone(523, 0.12, "sine", 0.07, 523, 0);

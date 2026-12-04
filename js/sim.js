@@ -14,7 +14,7 @@ import { mulberry32 } from "./rng.js";
 import { fire, resetBuffs, shotInterval, tickBuffs } from "./sim/buffs.js";
 import { moveCards, spawnCardRow } from "./sim/cards.js";
 import { celebrate, clamp, makeFloater, makeParticle, updateFx } from "./sim/fx.js";
-import { columnAim, tryGates } from "./sim/gates.js";
+import { columnAim, tickGates, tryGates } from "./sim/gates.js";
 import {
   boundaries,
   census,
@@ -22,9 +22,11 @@ import {
   collide,
   makeRunner,
   moveRunners,
+  spawnBossTitan,
   spawnEnemies,
   spawnRunner,
 } from "./sim/runners.js";
+import { zoneFor } from "./zones.js";
 
 export function createState() {
   const runners = new Array(MAX_RUNNERS);
@@ -53,6 +55,10 @@ export function createState() {
     motions: [],
     cols: 2,
     bestCol: 0,
+    zone: zoneFor(1),
+    isBoss: false,
+    bossPhase: 0,
+    bossT: 0,
     tune: null,
     rng: mulberry32(1),
     layout: computeLayout(780, 72, 28),
@@ -98,6 +104,7 @@ export function createState() {
     shieldT: 0,
     shieldHp: 0,
     freezeT: 0,
+    overdriveT: 0,
     splats: Array.from({ length: 40 }, () => ({
       alive: false,
       age: 0,
@@ -121,6 +128,9 @@ export function createState() {
       pick: 0,
       bomb: 0,
       freeze: 0,
+      boss: 0,
+      split: 0,
+      beam: 0,
     },
   };
   clearRunners(state);
@@ -140,6 +150,9 @@ export function clearSfx(sfx) {
   sfx.pick = 0;
   sfx.bomb = 0;
   sfx.freeze = 0;
+  sfx.boss = 0;
+  sfx.split = 0;
+  sfx.beam = 0;
 }
 
 function syncPositions(state) {
@@ -167,8 +180,12 @@ export function loadLevel(state, level) {
   clearRunners(state);
   for (let i = 0; i < MAX_PARTICLES; i++) state.particles[i].alive = false;
   for (let i = 0; i < MAX_FLOATERS; i++) state.floaters[i].alive = false;
-  const gen = generateLevel(level, state.layout);
+  const gen = generateLevel(level, state.layout, state.runSeed || 0);
   state.tune = gen.tune;
+  state.zone = gen.zone;
+  state.isBoss = gen.isBoss;
+  state.bossPhase = 0;
+  state.bossT = gen.isBoss ? 6.5 : 0;
   state.gates = gen.gates;
   state.obstacles = gen.obstacles;
   state.motions = gen.motions;
@@ -280,6 +297,7 @@ export function step(state, dt, input = {}) {
   if (state.phase === "play") {
     state.windup = Math.max(0, state.windup - dt);
     tickBuffs(state, dt);
+    tickGates(state, dt);
     if (input.firing) {
       state.fireCd -= dt;
       let shots = 0;
@@ -297,6 +315,13 @@ export function step(state, dt, input = {}) {
       if (state.spawnT <= 0) {
         state.spawnT += state.tune.spawnEvery;
         spawnEnemies(state);
+      }
+      if (state.isBoss && state.bossT > 0) {
+        state.bossT -= dt;
+        if (state.bossT <= 0) {
+          state.bossT = 0;
+          spawnBossTitan(state);
+        }
       }
       state.cardT -= dt;
       if (state.cardT <= 0 && state.cards.length === 0) {
@@ -336,4 +361,13 @@ export function step(state, dt, input = {}) {
   state.pop1 += (1 - state.pop1) * k;
 }
 
-export { clearRunners, columnAim, playerLanePower, SCORE_CLEAR, SCORE_HIT, SCORE_KILL, spawnRunner };
+export {
+  clearRunners,
+  columnAim,
+  playerLanePower,
+  SCORE_CLEAR,
+  SCORE_HIT,
+  SCORE_KILL,
+  spawnBossTitan,
+  spawnRunner,
+};
