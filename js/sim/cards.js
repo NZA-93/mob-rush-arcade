@@ -70,6 +70,7 @@ export function spawnCardRow(state) {
 
 export function takeCard(state, card) {
   const info = BUFFS[card.kind];
+  state.cardsTaken = (state.cardsTaken || 0) + 1;
   state.sfx.pick = 1;
   state.flash = Math.min(1, state.flash + 0.28);
   state.flashRGB = "210,245,255";

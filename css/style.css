@@ -234,9 +234,71 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.records-line {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfe6ff;
+  letter-spacing: 0.04em;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0 0 14px;
+  text-align: left;
+}
+
+.summary .cell {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.summary .cell span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.summary .cell b {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary .pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(61, 255, 176, 0.18);
+  color: var(--good);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+}
+
+.summary .cell.wide {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 #start {
   width: 100%;
-  min-height: 52px;
+  min-height: 50px;
   border: 0;
   border-radius: 14px;
   background: var(--cyan);
@@ -246,7 +308,26 @@ h1 {
   cursor: pointer;
 }
 
+.actions .secondary {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid rgba(120, 210, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: 800 13px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.actions .secondary[hidden],
+.summary[hidden],
+.records-line[hidden] {
+  display: none;
+}
+
 #start:focus-visible,
+.actions .secondary:focus-visible,
 #hud button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;

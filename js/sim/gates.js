@@ -1,6 +1,6 @@
 import { SCORE_KILL } from "../constants.js";
 import { burst, floatText } from "./fx.js";
-import { killRunner, spawnRunner } from "./runners.js";
+import { awardCombat, killRunner, resetStreak, spawnRunner } from "./runners.js";
 
 function floatGate(state, g, x, y) {
   if (state.time - g.lastFloat < 0.16) return;
@@ -108,7 +108,8 @@ export function applyGate(state, r, g) {
     const d = Math.min(g.budget, r.hp);
     g.budget -= d;
     r.hp -= d;
-    if (r.team === 1) state.score += d * SCORE_KILL;
+    if (r.team === 1) awardCombat(state, d * SCORE_KILL, r.hp <= 0 ? 1 : 0);
+    else resetStreak(state);
     if (r.hp <= 0) {
       burst(state, r.x, r.y, r.team === 0 ? "#ff6d8a" : "#ffd2dc", 6, 110);
       killRunner(state, r);
@@ -120,17 +121,18 @@ export function applyGate(state, r, g) {
 
   if (g.kind === "div") {
     g.pass += 1;
+    if (r.team === 0) resetStreak(state);
     if (r.hp > 1) {
       const next = Math.max(1, Math.floor(r.hp / g.value));
       const lost = r.hp - next;
       r.hp = next;
-      if (r.team === 1 && lost > 0) state.score += lost * SCORE_KILL;
+      if (r.team === 1 && lost > 0) awardCombat(state, lost * SCORE_KILL, 0);
       floatGate(state, g, r.x, r.y);
       state.sfx.bad = 1;
       return;
     }
     if (g.pass % g.value !== 1) {
-      if (r.team === 1) state.score += SCORE_KILL;
+      if (r.team === 1) awardCombat(state, SCORE_KILL, 1);
       burst(state, r.x, r.y, r.team === 0 ? "#ff6d8a" : "#ffd2dc", 5, 100);
       killRunner(state, r);
       floatGate(state, g, r.x, r.y);

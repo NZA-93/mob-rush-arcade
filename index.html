@@ -37,7 +37,7 @@
     </header>
     <div id="overlay">
       <div class="card">
-        <p class="eyebrow">ARCADE</p>
+        <p class="eyebrow" id="eyebrow">ARCADE</p>
         <h1 id="title">MOB RUSH</h1>
         <p id="blurb">Drag to aim. Hold to fire a crowd of jelly.</p>
         <dl class="help" id="help">
@@ -45,8 +45,14 @@
           <div><dt>CARDS</dt><dd>steer into one</dd></div>
           <div><dt>-5 /2</dt><dd>avoid these</dd></div>
         </dl>
+        <p id="records-line" class="records-line" hidden></p>
+        <div id="summary" class="summary" hidden></div>
         <p id="result" hidden></p>
-        <button id="start" type="button">TAP TO START</button>
+        <div class="actions">
+          <button id="start" type="button">TAP TO START</button>
+          <button id="daily" type="button" class="secondary">DAILY RUN</button>
+          <button id="share" type="button" class="secondary" hidden>SHARE RUN</button>
+        </div>
         <p class="hint" id="hint">Cards are timed shots. Leave a multiplier gate to grab one. Don't let red reach your cannon.</p>
       </div>
     </div>

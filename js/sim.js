@@ -41,6 +41,17 @@ export function createState() {
     level: 1,
     score: 0,
     best: 0,
+    runSeed: 0,
+    runCode: "",
+    runMode: "standard",
+    dailyDate: "",
+    runTime: 0,
+    kills: 0,
+    cardsTaken: 0,
+    streak: 0,
+    streakT: 0,
+    mult: 1,
+    maxMult: 1,
     time: 0,
     frame: 0,
     runners,
@@ -191,7 +202,8 @@ export function loadLevel(state, level) {
   state.motions = gen.motions;
   state.cols = gen.cols;
   state.bestCol = gen.bestCol;
-  state.rng = mulberry32(Math.imul(level, 9176) + 42);
+  const seedMix = Math.imul(state.runSeed | 0, 2246822519);
+  state.rng = mulberry32((Math.imul(level, 9176) + 42 + seedMix) >>> 0);
   state.base.max = gen.tune.baseHp;
   state.base.hp = gen.tune.baseHp;
   state.windup = gen.tune.windup;
@@ -205,7 +217,7 @@ export function loadLevel(state, level) {
   state.cards.length = 0;
   state.cardT = 2.8;
   state.epoch += 1;
-  state.cardRng = mulberry32(Math.imul(level, 4049) + 91);
+  state.cardRng = mulberry32((Math.imul(level, 4049) + 91 + Math.imul(state.runSeed | 0, 3266489917)) >>> 0);
   syncPositions(state);
 
   const n = gen.tune.initialEnemy;
@@ -233,12 +245,23 @@ export function boot(state) {
   loadLevel(state, 1);
 }
 
-export function beginRun(state) {
+export function beginRun(state, opts = {}) {
   state.score = 0;
   state.charge = 0;
   state.chargeReady = false;
   state.cannonX = VIEW_W / 2;
   state.shake = 0;
+  state.runSeed = opts.seed ?? 0;
+  state.runCode = opts.code ?? "";
+  state.runMode = opts.mode ?? "standard";
+  state.dailyDate = opts.dateKey ?? "";
+  state.runTime = 0;
+  state.kills = 0;
+  state.cardsTaken = 0;
+  state.streak = 0;
+  state.streakT = 0;
+  state.mult = 1;
+  state.maxMult = 1;
   state.phase = "play";
   resetBuffs(state);
   loadLevel(state, 1);
@@ -295,6 +318,15 @@ export function step(state, dt, input = {}) {
   state.cannonX = clamp(state.cannonX, LANE_L + pad, LANE_R - pad);
 
   if (state.phase === "play") {
+    state.runTime += dt;
+    if (state.streakT > 0) {
+      state.streakT -= dt;
+      if (state.streakT <= 0) {
+        state.streakT = 0;
+        state.streak = 0;
+        state.mult = 1;
+      }
+    }
     state.windup = Math.max(0, state.windup - dt);
     tickBuffs(state, dt);
     tickGates(state, dt);

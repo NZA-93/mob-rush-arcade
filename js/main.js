@@ -1,8 +1,10 @@
 import { BUFFS } from "./buffs.js";
-import { BEST_KEY, MUTE_KEY, VIEW_W } from "./constants.js";
+import { MUTE_KEY, VIEW_W } from "./constants.js";
 import { createAudio } from "./audio.js";
 import { computeLayout } from "./level.js";
+import { commitRunRecords, formatShareText, loadRecords, saveRecords } from "./records.js";
 import { createView } from "./render3d.js";
+import { dailyDateKey, dailyRunInfo, hashSeed, randomSeedCode, seedFromCode } from "./seeds.js";
 import { beginRun, boot, clearSfx, createState, spawnRunner, step } from "./sim.js";
 
 const canvas = document.getElementById("game");
@@ -16,16 +18,24 @@ const scoreEl = document.getElementById("score");
 const levelEl = document.getElementById("level");
 const bestEl = document.getElementById("best");
 const overlay = document.getElementById("overlay");
+const eyebrowEl = document.getElementById("eyebrow");
 const titleEl = document.getElementById("title");
 const blurbEl = document.getElementById("blurb");
 const helpEl = document.getElementById("help");
+const recordsLineEl = document.getElementById("records-line");
+const summaryEl = document.getElementById("summary");
 const resultEl = document.getElementById("result");
 const hintEl = document.getElementById("hint");
 const startBtn = document.getElementById("start");
+const dailyBtn = document.getElementById("daily");
+const shareBtn = document.getElementById("share");
 const restartBtn = document.getElementById("restart");
 const muteBtn = document.getElementById("mute");
 const buffsEl = document.getElementById("buffs");
 const flashEl = document.getElementById("flash");
+
+let records = loadRecords(null);
+let urlSeed = null;
 
 const keys = new Set();
 let aimX = null;
@@ -45,8 +55,8 @@ reduceQuery.addEventListener?.("change", () => {
 
 function loadStore() {
   try {
-    const best = Number(localStorage.getItem(BEST_KEY) || 0);
-    state.best = Number.isFinite(best) ? best : 0;
+    records = loadRecords(localStorage);
+    state.best = records.bestScore;
     const mute = localStorage.getItem(MUTE_KEY) === "1";
     audio.setMuted(mute);
     muteBtn.setAttribute("aria-pressed", mute ? "true" : "false");
@@ -54,17 +64,41 @@ function loadStore() {
   } catch {
     state.best = 0;
   }
+  const params = new URLSearchParams(location.search);
+  if (params.has("daily")) {
+    urlSeed = dailyRunInfo();
+  } else if (params.get("seed")) {
+    urlSeed = seedFromCode(params.get("seed"));
+  }
 }
 
 function saveBest() {
   if (state.score > state.best) {
     state.best = state.score;
+    records.bestScore = state.best;
     try {
-      localStorage.setItem(BEST_KEY, String(state.best));
+      saveRecords(localStorage, records);
     } catch {
       /* private mode */
     }
   }
+}
+
+function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function renderMenuRecords() {
+  const bits = [];
+  if (records.bestScore > 0) bits.push(`BEST ${fmt(records.bestScore)}`);
+  if (records.bestLevel > 0) bits.push(`MAX L${records.bestLevel}`);
+  const today = dailyDateKey();
+  if (records.dailyDate === today && records.dailyBestScore > 0) {
+    bits.push(`DAILY ${fmt(records.dailyBestScore)}`);
+  }
+  recordsLineEl.textContent = bits.join("  ·  ");
+  recordsLineEl.hidden = bits.length === 0;
 }
 
 function fmt(n) {
@@ -115,23 +149,72 @@ function viewX(clientX) {
 }
 
 function showMenu() {
+  eyebrowEl.textContent = urlSeed ? `SEEDED · ${urlSeed.code}` : "ARCADE";
   titleEl.textContent = "MOB RUSH";
   blurbEl.textContent = "Drag to aim. Hold to fire a crowd of jelly.";
   helpEl.hidden = false;
+  summaryEl.hidden = true;
   resultEl.hidden = true;
   hintEl.hidden = false;
-  startBtn.textContent = "TAP TO START";
+  startBtn.textContent = urlSeed ? `PLAY ${urlSeed.code}` : "TAP TO START";
+  dailyBtn.hidden = false;
+  dailyBtn.textContent = `DAILY RUN (${dailyDateKey().slice(5)})`;
+  shareBtn.hidden = true;
+  renderMenuRecords();
   overlay.hidden = false;
 }
 
+function addSummaryCell(label, value, badge, wide = false) {
+  const cell = document.createElement("div");
+  cell.className = wide ? "cell wide" : "cell";
+  const sp = document.createElement("span");
+  sp.textContent = label;
+  const b = document.createElement("b");
+  b.textContent = value;
+  if (badge) {
+    const pill = document.createElement("em");
+    pill.className = "pill";
+    pill.textContent = badge;
+    b.appendChild(pill);
+  }
+  cell.append(sp, b);
+  summaryEl.appendChild(cell);
+}
+
 function showDead() {
+  const badges = commitRunRecords(records, state);
+  state.best = records.bestScore;
+  try {
+    saveRecords(localStorage, records);
+  } catch {
+    /* ignore */
+  }
+  eyebrowEl.textContent = state.runMode === "daily" ? state.runCode : `SEED ${state.runCode || "CLASSIC"}`;
   titleEl.textContent = "OVERRUN";
   blurbEl.textContent = "The red crowd reached your cannon.";
   helpEl.hidden = true;
+  recordsLineEl.hidden = true;
   hintEl.hidden = true;
-  resultEl.hidden = false;
-  resultEl.textContent = `Score ${fmt(state.score)}  ·  Best ${fmt(state.best)}`;
-  startBtn.textContent = "PLAY AGAIN";
+  resultEl.hidden = true;
+  summaryEl.textContent = "";
+  addSummaryCell("SCORE", fmt(state.score), badges.newBestScore ? "NEW BEST" : badges.newDailyBest ? "NEW DAILY" : "");
+  addSummaryCell("LEVEL", `L${state.level}`, badges.newBestLevel ? "NEW BEST" : "");
+  addSummaryCell("TIME", fmtTime(state.runTime), "");
+  addSummaryCell("ENEMIES BEATEN", fmt(state.kills), "");
+  addSummaryCell("CARDS TAKEN", String(state.cardsTaken | 0), "");
+  addSummaryCell("PEAK STREAK", `x${(state.maxMult || 1).toFixed(state.maxMult % 1 ? 2 : 0)}`, "");
+  addSummaryCell(
+    state.runMode === "daily" ? "DAILY BEST" : "BEST SCORE",
+    fmt(state.runMode === "daily" ? records.dailyBestScore : records.bestScore),
+    "",
+    true
+  );
+  summaryEl.hidden = false;
+  startBtn.textContent = state.runMode === "daily" ? "RETRY DAILY" : "PLAY AGAIN";
+  dailyBtn.hidden = state.runMode === "daily";
+  dailyBtn.textContent = `DAILY RUN (${dailyDateKey().slice(5)})`;
+  shareBtn.hidden = false;
+  shareBtn.textContent = "SHARE RUN";
   overlay.hidden = false;
 }
 
@@ -146,16 +229,28 @@ let seenEpoch = 0;
 function showRecover() {
   crashed = true;
   wantResume = false;
+  eyebrowEl.textContent = "RECOVERY";
   titleEl.textContent = "TAP TO RESTART";
   blurbEl.textContent = "The picture froze. Tap to restart.";
   helpEl.hidden = true;
+  recordsLineEl.hidden = true;
+  summaryEl.hidden = true;
   hintEl.hidden = true;
   resultEl.hidden = true;
+  dailyBtn.hidden = true;
+  shareBtn.hidden = true;
   startBtn.textContent = "TAP TO RESTART";
   overlay.hidden = false;
 }
 
-function startGame() {
+function buildRunOpts(mode) {
+  if (mode === "daily") return dailyRunInfo();
+  if (mode === "url" && urlSeed) return urlSeed;
+  const code = randomSeedCode();
+  return { mode: "standard", code, seed: hashSeed(code) };
+}
+
+function startGame(mode) {
   if (view.isLost()) {
     wantResume = true;
     try {
@@ -172,10 +267,30 @@ function startGame() {
   } catch {
     /* sound is optional */
   }
-  beginRun(state);
+  const chosenMode = mode || (state.phase === "menu" && urlSeed ? "url" : state.runMode === "daily" ? "daily" : "standard");
+  beginRun(state, buildRunOpts(chosenMode));
   hideOverlay();
   wasDead = false;
   syncHud(true);
+}
+
+async function shareRun() {
+  const text = formatShareText(state, location.href);
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Mob Rush", text });
+      shareBtn.textContent = "SHARED!";
+      return;
+    }
+  } catch {
+    /* user cancelled or unavailable, fall through to clipboard */
+  }
+  try {
+    await navigator.clipboard?.writeText(text);
+    shareBtn.textContent = "COPIED TO CLIPBOARD";
+  } catch {
+    shareBtn.textContent = state.runCode || "SHARE READY";
+  }
 }
 
 function toggleMute() {
@@ -224,6 +339,7 @@ function syncHud(force) {
   if (state.phase !== "dead") wasDead = false;
   document.title = state.phase === "play" ? `L${state.level} · ${fmt(state.score)} · Mob Rush` : "Mob Rush";
   const bits = [];
+  if (state.mult > 1) bits.push(`STREAK x${state.mult}`);
   if (state.shot) bits.push(`${BUFFS[state.shot.id].name} ${Math.ceil(state.shot.t)}s`);
   if (state.shieldT > 0) bits.push(`SHIELD ${Math.ceil(state.shieldT)}s`);
   if (state.freezeT > 0) bits.push(`FREEZE ${Math.ceil(state.freezeT)}s`);
@@ -341,6 +457,14 @@ startBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   startGame();
 });
+dailyBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  startGame("daily");
+});
+shareBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  shareRun();
+});
 restartBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   startGame();
@@ -427,6 +551,7 @@ function maybeStress() {
 
 loadStore();
 boot(state);
+showMenu();
 layoutStage();
 maybeStress();
 requestAnimationFrame(() => {

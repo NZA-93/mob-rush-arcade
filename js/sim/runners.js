@@ -91,6 +91,34 @@ export function spawnRunner(state, team, x, y, opts = {}) {
   return r;
 }
 
+function streakMultiplier(streak) {
+  if (streak >= 140) return 3;
+  if (streak >= 90) return 2.5;
+  if (streak >= 50) return 2;
+  if (streak >= 25) return 1.5;
+  if (streak >= 10) return 1.25;
+  return 1;
+}
+
+export function awardCombat(state, rawPoints, killCount = 0) {
+  if (killCount > 0) {
+    state.kills = (state.kills || 0) + killCount;
+    state.streak = (state.streak || 0) + killCount;
+    state.streakT = 2.6;
+    state.mult = streakMultiplier(state.streak);
+    if (state.mult > (state.maxMult || 1)) state.maxMult = state.mult;
+  } else if (state.streak > 0) {
+    state.streakT = Math.max(state.streakT || 0, 2.2);
+  }
+  state.score += Math.round(rawPoints * (state.mult || 1));
+}
+
+export function resetStreak(state) {
+  state.streak = 0;
+  state.streakT = 0;
+  state.mult = 1;
+}
+
 export function explode(state, x, y) {
   const rad = 48;
   const rad2 = rad * rad;
@@ -109,7 +137,7 @@ export function explode(state, x, y) {
     const d = Math.min(2, e.hp);
     e.hp -= d;
     e.squash = 1;
-    state.score += d * SCORE_KILL;
+    awardCombat(state, d * SCORE_KILL, e.hp <= 0 ? 1 : 0);
     if (e.hp <= 0) killRunner(state, e, true);
   }
 }
@@ -275,7 +303,7 @@ function fight(state, a, b) {
   b.hp -= d;
   a.squash = 1;
   b.squash = 1;
-  state.score += d * SCORE_KILL;
+  awardCombat(state, d * SCORE_KILL, b.hp <= 0 ? 1 : 0);
   state.sfx.hit = 1;
   state.shake = Math.min(12, state.shake + 0.42);
   if (state.bursts < 22) {
@@ -343,7 +371,7 @@ export function boundaries(state) {
       if (state.phase === "play") {
         const d = r.hp;
         state.base.hp -= d;
-        state.score += d * SCORE_HIT;
+        awardCombat(state, d * SCORE_HIT, 0);
         state.dmgFloat += d;
         state.baseFlash = 1;
         state.shake = Math.min(16, state.shake + Math.min(7, 1.2 + d * 0.28));
@@ -361,7 +389,7 @@ export function boundaries(state) {
       r.hp -= absorbed;
       state.shieldHp -= absorbed;
       r.squash = 1;
-      state.score += absorbed * SCORE_KILL;
+      awardCombat(state, absorbed * SCORE_KILL, r.hp <= 0 ? 1 : 0);
       state.sfx.hit = 1;
       if (state.bursts < 10) {
         state.bursts += 1;
