@@ -351,12 +351,13 @@ export function loadLevel(state, level) {
 
   const n = gen.tune.initialEnemy;
   const bottom = state.layout.baseBottom;
+  const stagger = Math.min(1.6, 0.45 + n * 0.032);
   for (let i = 0; i < n; i++) {
     const x = LANE_L + 18 + state.rng() * (LANE_R - LANE_L - 36);
     const y = bottom + 8 + (i % 3) * 6;
     spawnRunner(state, 1, x, y, {
       vx: (state.rng() * 2 - 1) * 16,
-      wait: (i % 7) * 0.09,
+      wait: n > 1 ? (i / (n - 1)) * stagger : 0,
     });
   }
   census(state);
