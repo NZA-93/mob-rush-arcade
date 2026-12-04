@@ -18,6 +18,10 @@
     <canvas id="game"></canvas>
     <div id="flash"></div>
     <div id="buffs" hidden></div>
+    <div id="tutorial" hidden>
+      <span id="tutorial-text"></span>
+      <button id="tutorial-skip" type="button">SKIP</button>
+    </div>
     <header id="hud">
       <div class="stat">
         <span>SCORE</span>
@@ -32,6 +36,8 @@
         <b id="best">0</b>
       </div>
       <div class="spacer"></div>
+      <button id="pause" type="button" aria-label="Pause game">II</button>
+      <button id="settings-btn" type="button" aria-label="Settings">OPT</button>
       <button id="mute" type="button" aria-pressed="false" aria-label="Toggle sound">SFX</button>
       <button id="restart" type="button">RESTART</button>
     </header>
@@ -39,12 +45,7 @@
       <div class="card">
         <p class="eyebrow" id="eyebrow">ARCADE</p>
         <h1 id="title">MOB RUSH</h1>
-        <p id="blurb">Drag to aim. Hold to fire a crowd of jelly.</p>
-        <dl class="help" id="help">
-          <div><dt>x2 x3</dt><dd>multiply</dd></div>
-          <div><dt>CARDS</dt><dd>steer into one</dd></div>
-          <div><dt>-5 /2</dt><dd>avoid these</dd></div>
-        </dl>
+        <p id="blurb">Aim the cannon. Multiply your crowd. Break the base.</p>
         <p id="records-line" class="records-line" hidden></p>
         <div id="summary" class="summary" hidden></div>
         <p id="result" hidden></p>
@@ -52,8 +53,44 @@
           <button id="start" type="button">TAP TO START</button>
           <button id="daily" type="button" class="secondary">DAILY RUN</button>
           <button id="share" type="button" class="secondary" hidden>SHARE RUN</button>
+          <button id="overlay-settings" type="button" class="secondary" hidden>SETTINGS</button>
         </div>
-        <p class="hint" id="hint">Cards are timed shots. Leave a multiplier gate to grab one. Don't let red reach your cannon.</p>
+      </div>
+    </div>
+    <div id="settings-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="card sheet-card">
+        <p class="eyebrow">OPTIONS</p>
+        <h2 id="settings-title">SETTINGS</h2>
+        <div class="setting-list">
+          <label class="setting-row">
+            <span>SFX VOLUME</span>
+            <input id="opt-sfx" type="range" min="0" max="100" step="5" value="85" />
+          </label>
+          <label class="setting-row">
+            <span>MUSIC VOLUME</span>
+            <input id="opt-music" type="range" min="0" max="100" step="5" value="45" />
+          </label>
+          <div class="setting-row">
+            <span>HAPTICS</span>
+            <button id="opt-haptics" type="button" class="chip" aria-pressed="true">ON</button>
+          </div>
+          <div class="setting-row">
+            <span>GRAPHICS</span>
+            <button id="opt-quality" type="button" class="chip">AUTO</button>
+          </div>
+          <div class="setting-row">
+            <span>REDUCED MOTION</span>
+            <button id="opt-motion" type="button" class="chip">SYSTEM</button>
+          </div>
+          <div class="setting-row">
+            <span>COLOUR-BLIND</span>
+            <button id="opt-colorblind" type="button" class="chip" aria-pressed="false">OFF</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="opt-tutorial" type="button" class="secondary">REPLAY TUTORIAL</button>
+          <button id="opt-close" type="button" class="primary-btn">DONE</button>
+        </div>
       </div>
     </div>
   </div>

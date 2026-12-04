@@ -1,4 +1,8 @@
-/** Tiny WebAudio synth. No samples, so the page stays static and license-clean. */
+/** Tiny WebAudio synth + threat-reactive arcade music. No samples, license-clean. */
+
+const BASS_NOTES = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+const ARP_NOTES = [220, 261.63, 329.63, 392, 329.63, 261.63, 440, 392];
+const BOSS_BASS = [98, 98, 116.54, 98, 130.81, 116.54, 92.5, 98];
 
 export function createAudio() {
   const last = {
@@ -17,9 +21,19 @@ export function createAudio() {
     beam: 0,
   };
   let ctx = null;
-  let master = null;
+  let sfxBus = null;
+  let musicBus = null;
   let noiseBuf = null;
   let muted = false;
+  let sfxVolume = 0.85;
+  let musicVolume = 0.45;
+  let musicStep = 0;
+  let musicAcc = 0;
+
+  function applyGains() {
+    if (sfxBus) sfxBus.gain.value = muted ? 0 : 0.25 * sfxVolume;
+    if (musicBus) musicBus.gain.value = muted ? 0 : 0.14 * musicVolume;
+  }
 
   function unlock() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -27,9 +41,11 @@ export function createAudio() {
     try {
       if (!ctx) {
         ctx = new AC();
-        master = ctx.createGain();
-        master.gain.value = 0.22;
-        master.connect(ctx.destination);
+        sfxBus = ctx.createGain();
+        sfxBus.connect(ctx.destination);
+        musicBus = ctx.createGain();
+        musicBus.connect(ctx.destination);
+        applyGains();
         const len = Math.floor(ctx.sampleRate * 0.25);
         noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = noiseBuf.getChannelData(0);
@@ -45,28 +61,38 @@ export function createAudio() {
   }
 
   function setMuted(value) {
-    muted = value;
-    if (master) master.gain.value = value ? 0 : 0.22;
+    muted = !!value;
+    applyGains();
   }
 
-  function tone(freq, dur, type, gain, to, delay = 0) {
-    if (!ctx || muted) return;
+  function setSfxVolume(v) {
+    sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    applyGains();
+  }
+
+  function setMusicVolume(v) {
+    musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    applyGains();
+  }
+
+  function tone(freq, dur, type, gain, to, delay = 0, bus = sfxBus) {
+    if (!ctx || muted || !bus) return;
     const t = ctx.currentTime + delay;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(Math.max(1, freq), t);
     if (to) o.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + dur);
-    g.gain.setValueAtTime(gain, t);
+    g.gain.setValueAtTime(Math.max(0.0001, gain), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g);
-    g.connect(master);
+    g.connect(bus);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
 
-  function noise(dur, gain, freq) {
-    if (!ctx || muted || !noiseBuf) return;
+  function noise(dur, gain, freq, bus = sfxBus) {
+    if (!ctx || muted || !noiseBuf || !bus) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
@@ -74,11 +100,11 @@ export function createAudio() {
     filter.type = "highpass";
     filter.frequency.value = freq;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(gain, t);
+    g.gain.setValueAtTime(Math.max(0.0001, gain), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
     filter.connect(g);
-    g.connect(master);
+    g.connect(bus);
     src.start(t);
     src.stop(t + dur + 0.02);
   }
@@ -92,7 +118,7 @@ export function createAudio() {
   }
 
   function flush(sfx) {
-    if (!ctx || muted) return;
+    if (!ctx || muted || sfxVolume <= 0.001) return;
     try {
       flushNow(sfx);
     } catch {
@@ -162,5 +188,53 @@ export function createAudio() {
     }
   }
 
-  return { unlock, flush, setMuted, get muted() { return muted; } };
+  function tickMusic(dt, opts = {}) {
+    if (!ctx || muted || musicVolume <= 0.001 || ctx.state !== "running") return;
+    if (!opts.playing || opts.paused) {
+      musicAcc = 0;
+      return;
+    }
+    const threat = Math.max(0, Math.min(1, opts.threat || 0));
+    const bpm = 112 + threat * 30 + (opts.isBoss ? 8 : 0);
+    const stepDur = 60 / bpm / 2; // 8th notes
+    musicAcc += dt;
+    if (musicAcc < stepDur) return;
+    musicAcc -= stepDur;
+    if (musicAcc > stepDur) musicAcc = 0;
+
+    try {
+      const idx = musicStep % 8;
+      const bassTable = opts.isBoss ? BOSS_BASS : BASS_NOTES;
+      const root = bassTable[idx];
+      // Steady warm bass pulse on every beat, faster double-time when threat rises.
+      if (musicStep % 2 === 0 || threat > 0.45) {
+        tone(root, stepDur * 0.85, "triangle", 0.26, root * 0.96, 0, musicBus);
+      }
+      // Melodic synth arpeggio intensifies with threat.
+      if (threat > 0.15 || opts.isBoss || musicStep % 4 === 0) {
+        const arp = ARP_NOTES[(musicStep + (opts.level || 1)) % ARP_NOTES.length];
+        const amp = 0.09 + threat * 0.12;
+        tone(arp * (opts.isBoss ? 0.94 : 1), stepDur * 0.65, "sine", amp, arp, 0, musicBus);
+      }
+      // Subtle hi-hat pulse under danger or boss pressure.
+      if ((threat > 0.4 || opts.isBoss) && musicStep % 2 === 1) {
+        noise(0.025, 0.06 + threat * 0.07, 4200, musicBus);
+      }
+      musicStep = (musicStep + 1) & 1023;
+    } catch {
+      ctx = null;
+    }
+  }
+
+  return {
+    unlock,
+    flush,
+    tickMusic,
+    setMuted,
+    setSfxVolume,
+    setMusicVolume,
+    get muted() {
+      return muted;
+    },
+  };
 }

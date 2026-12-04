@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateLevel } from "../js/level.js";
 import { commitRunRecords, defaultRecords, formatShareText, loadRecords, saveRecords } from "../js/records.js";
 import { dailyRunInfo, hashSeed, randomSeedCode, seedFromCode } from "../js/seeds.js";
+import { defaultSettings, loadSettings, saveSettings } from "../js/settings.js";
 import { beginRun, clearRunners, createState, spawnRunner, step } from "../js/sim.js";
 
 // Deterministic seed & daily helpers.
@@ -80,6 +81,30 @@ assert.ok(anyDiff, "different run seeds produce different layouts");
   assert.ok(share.includes("DAILY-2026-12-04"));
   assert.ok(share.includes("12,340"));
   assert.ok(share.includes("?seed=DAILY-2026-12-04"));
+}
+
+// Settings persistence and validation.
+{
+  const map = new Map();
+  const fakeStorage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+  const s = defaultSettings();
+  s.sfxVolume = 0.6;
+  s.musicVolume = 0.3;
+  s.haptics = false;
+  s.quality = "lite";
+  s.reducedMotion = "on";
+  s.colorBlind = true;
+  saveSettings(fakeStorage, s);
+  const loaded = loadSettings(fakeStorage);
+  assert.equal(loaded.sfxVolume, 0.6);
+  assert.equal(loaded.musicVolume, 0.3);
+  assert.equal(loaded.haptics, false);
+  assert.equal(loaded.quality, "lite");
+  assert.equal(loaded.reducedMotion, "on");
+  assert.equal(loaded.colorBlind, true);
 }
 
 console.log("runs ok");
