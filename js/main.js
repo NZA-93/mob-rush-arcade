@@ -2,6 +2,7 @@ import { BUFFS } from "./buffs.js";
 import { TUTORIAL_KEY, VIEW_W } from "./constants.js";
 import { createAudio } from "./audio.js";
 import { computeLayout } from "./level.js";
+import { updateAutoQuality } from "./quality.js";
 import { commitRunRecords, formatShareText, loadRecords, saveRecords } from "./records.js";
 import { createView } from "./render3d.js";
 import { dailyDateKey, dailyRunInfo, hashSeed, randomSeedCode, seedFromCode } from "./seeds.js";
@@ -535,23 +536,7 @@ function frameStep(dt) {
   if (fpsTime > 1000) {
     const fps = (fpsFrames * 1000) / fpsTime;
     if (settings.quality === "auto" && state.phase === "play" && !paused) {
-      if (fps < 40) {
-        state.lowFps = (state.lowFps || 0) + 1;
-        state.highFps = 0;
-      } else if (fps >= 55) {
-        state.highFps = (state.highFps || 0) + 1;
-        state.lowFps = 0;
-      } else {
-        state.lowFps = 0;
-        state.highFps = 0;
-      }
-      if (state.quality === "high" && state.lowFps >= 2) {
-        state.quality = "lite";
-        state.lowFps = 0;
-      } else if (state.quality === "lite" && state.highFps >= 4) {
-        state.quality = "high";
-        state.highFps = 0;
-      }
+      updateAutoQuality(state, fps);
     }
     state.fps = fps;
     fpsFrames = 0;
@@ -810,5 +795,11 @@ requestAnimationFrame(() => {
   syncHud(true);
 });
 requestAnimationFrame(frame);
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
 
 window.__MOBRUSH = { state, audio, layoutStage, startGame, showPause, resumeGame, settings, view };

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateLevel } from "../js/level.js";
+import { updateAutoQuality } from "../js/quality.js";
 import { commitRunRecords, defaultRecords, formatShareText, loadRecords, saveRecords } from "../js/records.js";
 import { dailyRunInfo, hashSeed, randomSeedCode, seedFromCode } from "../js/seeds.js";
 import { defaultSettings, loadSettings, saveSettings } from "../js/settings.js";
@@ -105,6 +106,21 @@ assert.ok(anyDiff, "different run seeds produce different layouts");
   assert.equal(loaded.quality, "lite");
   assert.equal(loaded.reducedMotion, "on");
   assert.equal(loaded.colorBlind, true);
+}
+
+// Auto graphics quality steps down under low FPS and recovers under sustained high FPS.
+{
+  const q = { quality: "high", lowFps: 0, highFps: 0 };
+  updateAutoQuality(q, 32);
+  assert.equal(q.quality, "high", "single low FPS sample does not thrash");
+  updateAutoQuality(q, 34);
+  assert.equal(q.quality, "lite", "two low FPS samples step down to lite");
+  updateAutoQuality(q, 58);
+  updateAutoQuality(q, 59);
+  updateAutoQuality(q, 58);
+  assert.equal(q.quality, "lite", "recovery requires 4 smooth samples");
+  updateAutoQuality(q, 60);
+  assert.equal(q.quality, "high", "sustained smooth FPS recovers to high");
 }
 
 console.log("runs ok");

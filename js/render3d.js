@@ -28,7 +28,7 @@ import {
   SpriteMaterial,
   Vector3,
   WebGLRenderer,
-} from "./vendor/three.module.js";
+} from "./vendor/three.slim.min.js";
 import { BUFFS } from "./buffs.js";
 import { MAX_PARTICLES, MAX_RUNNERS, VIEW_W } from "./constants.js";
 
@@ -315,9 +315,10 @@ export function createView(canvas) {
   );
   muzzle.position.set(0, 0.46, -0.82);
   const pips = [];
+  const pipGeo = new IcosahedronGeometry(0.055, 0);
   for (let i = 0; i < 5; i++) {
     const pip = new Mesh(
-      new IcosahedronGeometry(0.055, 0),
+      pipGeo,
       new MeshStandardMaterial({ color: 0x243044, emissive: 0x000000, roughness: 0.4 })
     );
     pip.position.set(-0.28 + i * 0.14, 0.68, 0);
@@ -480,14 +481,15 @@ export function createView(canvas) {
     roughness: 0.4,
     metalness: 0.15,
   });
+  const gatePostGeo = new BoxGeometry(0.1, 0.78, 0.1);
+  const gateBarGeo = new BoxGeometry(1, 0.12, 0.1);
   function makeGate() {
     const group = new Group();
     const good = gateMatGood.clone();
     const bad = gateMatBad.clone();
-    const postGeo = new BoxGeometry(0.1, 0.78, 0.1);
-    const left = new Mesh(postGeo, good);
-    const right = new Mesh(postGeo, good);
-    const bar = new Mesh(new BoxGeometry(1, 0.12, 0.1), good);
+    const left = new Mesh(gatePostGeo, good);
+    const right = new Mesh(gatePostGeo, good);
+    const bar = new Mesh(gateBarGeo, good);
     left.castShadow = right.castShadow = bar.castShadow = true;
     left.position.y = right.position.y = 0.39;
     bar.position.y = 0.78;
@@ -501,9 +503,10 @@ export function createView(canvas) {
   for (let i = 0; i < MAX_GATES; i++) gatePool.push(makeGate());
 
   const obsMat = new MeshStandardMaterial({ map: hazardTexture(), roughness: 0.55, metalness: 0.05 });
+  const obsGeo = new BoxGeometry(1, 0.42, 0.28);
   const obsPool = [];
   for (let i = 0; i < MAX_OBS; i++) {
-    const mesh = new Mesh(new BoxGeometry(1, 0.42, 0.28), obsMat);
+    const mesh = new Mesh(obsGeo, obsMat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.visible = false;
@@ -512,15 +515,17 @@ export function createView(canvas) {
   }
 
   const cardPool = [];
+  const cardSlabGeo = new BoxGeometry(1.15, 0.72, 0.07);
+  const cardFaceGeo = new PlaneGeometry(1.05, 0.62);
   function makeCard() {
     const group = new Group();
     const slab = new Mesh(
-      new BoxGeometry(1.15, 0.72, 0.07),
+      cardSlabGeo,
       new MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.08, emissive: 0x111111 })
     );
     slab.castShadow = true;
     const face = new Mesh(
-      new PlaneGeometry(1.05, 0.62),
+      cardFaceGeo,
       new MeshBasicMaterial({ transparent: true, depthWrite: false })
     );
     face.position.z = 0.05;
