@@ -11,7 +11,7 @@ import {
   SCORE_KILL,
   VIEW_W,
 } from "../constants.js";
-import { addSplat, burst, clamp, floatText } from "./fx.js";
+import { addRing, addSplat, burst, clamp, floatText } from "./fx.js";
 
 const COLS = Math.ceil(VIEW_W / CELL);
 const ROWS = Math.ceil(MAX_VIEW_H / CELL);
@@ -60,7 +60,31 @@ export function clearRunners(state) {
 
 export function spawnRunner(state, team, x, y, opts = {}) {
   const cap = team === 0 ? MAX_PLAYER : MAX_ENEMY;
-  if (state.counts[team] >= cap) return null;
+  if (state.counts[team] >= cap) {
+    if (team === 0 && opts.fromCannon) {
+      // Never jam the player cannon at cap: recycle one non-giant runner far up-lane.
+      let victim = null;
+      let donor = null;
+      for (let k = 0; k < MAX_RUNNERS; k++) {
+        const u = state.runners[k];
+        if (!u.alive || u.team !== 0 || u.giant) continue;
+        if (!victim || u.y < victim.y) {
+          donor = victim;
+          victim = u;
+        } else if (!donor) {
+          donor = u;
+        }
+      }
+      if (!victim) return null;
+      if (donor && donor !== victim && donor.hp < 12) {
+        donor.hp += victim.hp;
+        donor.maxHp = Math.max(donor.maxHp, donor.hp);
+      }
+      killRunner(state, victim, false);
+    } else {
+      return null;
+    }
+  }
   const i = state.free.pop();
   if (i === undefined) return null;
   const r = state.runners[i];
@@ -86,6 +110,7 @@ export function spawnRunner(state, team, x, y, opts = {}) {
   r.bomb = !!opts.bomb;
   r.homing = !!opts.homing;
   r.beam = !!opts.beam;
+  r.cardHit = 0;
   r.squash = 0;
   state.counts[team] += 1;
   return r;
@@ -120,13 +145,14 @@ export function resetStreak(state) {
 }
 
 export function explode(state, x, y) {
-  const rad = 48;
+  const rad = 64;
   const rad2 = rad * rad;
   state.sfx.bomb = 1;
-  state.shake = Math.min(14, state.shake + 3.6);
+  state.shake = Math.min(14, state.shake + 3.8);
   state.flash = Math.min(1, state.flash + 0.18);
   state.flashRGB = "255,176,90";
-  burst(state, x, y, "#ffb15a", 12, 190);
+  addRing(state, x, y, "#ffaa44", rad * 1.15, 0.38);
+  burst(state, x, y, "#ffb15a", 14, 210);
   const runners = state.runners;
   for (let i = 0; i < MAX_RUNNERS; i++) {
     const e = runners[i];
@@ -134,7 +160,7 @@ export function explode(state, x, y) {
     const dx = e.x - x;
     const dy = e.y - y;
     if (dx * dx + dy * dy > rad2) continue;
-    const d = Math.min(2, e.hp);
+    const d = Math.min(3, e.hp);
     e.hp -= d;
     e.squash = 1;
     awardCombat(state, d * SCORE_KILL, e.hp <= 0 ? 1 : 0);
@@ -181,6 +207,7 @@ export function killRunner(state, r, fromCombat = false) {
       state.flash = Math.min(1, state.flash + 0.35);
       state.flashRGB = "255,220,130";
       burst(state, x, y, "#ffd15a", 18, 220);
+      addRing(state, x, y, "#ffd15a", 95, 0.55);
       floatText(state, x, y, "BOSS DOWN +" + bonus, "#ffe08a");
     }
   }
@@ -227,14 +254,16 @@ function ejectObstacles(state, r) {
   }
 }
 
-function steerHoming(r, enemies, dt) {
+function steerHoming(r, enemies, dt, strong) {
   let best = null;
-  let bestD = 1e12;
+  let bestD = strong ? 1e12 : 1800;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.alive) continue;
-    if (e.y > r.y + 24) continue;
+    if (e.y > r.y + (strong ? 28 : 8)) continue;
+    if (!strong && r.y - e.y > 38) continue;
     const dx = e.x - r.x;
+    if (!strong && Math.abs(dx) > 22) continue;
     const dy = e.y - r.y;
     const d = dx * dx + dy * dy;
     if (d < bestD) {
@@ -243,7 +272,9 @@ function steerHoming(r, enemies, dt) {
     }
   }
   if (!best) return;
-  r.vx += clamp((best.x - r.x) * 6.5, -240, 240) * dt;
+  const gain = strong ? 9.5 : 2.6;
+  const cap = strong ? 320 : 95;
+  r.vx += clamp((best.x - r.x) * gain, -cap, cap) * dt;
 }
 
 export function moveRunners(state, dt, tryGatesFn) {
@@ -264,7 +295,7 @@ export function moveRunners(state, dt, tryGatesFn) {
     r.prevY = prevY;
     avoidObstacles(state, r, dt);
     r.vx *= Math.exp(-1.8 * dt);
-    if (r.homing && r.team === 0) {
+    if (r.team === 0) {
       if (!enemies) {
         enemies = [];
         for (let j = 0; j < MAX_RUNNERS; j++) {
@@ -272,7 +303,7 @@ export function moveRunners(state, dt, tryGatesFn) {
           if (e.alive && e.team === 1) enemies.push(e);
         }
       }
-      steerHoming(r, enemies, dt);
+      if (enemies.length > 0) steerHoming(r, enemies, dt, r.homing);
     }
     // Red runners walk toward the cannon, so the fight is head-on instead of a flank.
     if (r.team === 1) {
@@ -470,6 +501,7 @@ export function spawnBossTitan(state) {
     state.sfx.boss = 1;
     state.shake = Math.min(14, state.shake + 4);
     burst(state, x, y, "#ff5070", 14, 170);
+    addRing(state, x, y, "#ff3352", 90, 0.55);
     floatText(state, VIEW_W * 0.5, y + 26, "BOSS TITAN!", "#ffd0dc");
   }
   return titan;

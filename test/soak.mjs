@@ -124,10 +124,17 @@ try {
       if (targetLevel === 15) m.state.colorBlind = false;
 
       // Clear current base HP to force a natural level clear + transition + releaseLevel().
+      const prevEpoch = m.state.epoch;
       m.state.base.hp = 0;
-      await new Promise((r) => setTimeout(r, 80));
+      const t0 = performance.now();
+      while (m.state.phase !== "clear" && performance.now() - t0 < 2000) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
       m.state.clearT = 0.01;
-      await new Promise((r) => setTimeout(r, 140));
+      const t1 = performance.now();
+      while (m.state.epoch === prevEpoch && performance.now() - t1 < 2000) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
       // Let a few frames render in the new level.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 

@@ -5,6 +5,7 @@ export function defaultSettings() {
     sfxVolume: 0.85,
     musicVolume: 0.45,
     muted: false,
+    autoFire: true,
     haptics: true,
     quality: "auto",
     reducedMotion: "system",
@@ -28,6 +29,7 @@ export function loadSettings(storage) {
         s.sfxVolume = clamp01(p.sfxVolume, s.sfxVolume);
         s.musicVolume = clamp01(p.musicVolume, s.musicVolume);
         if (typeof p.muted === "boolean") s.muted = p.muted;
+        if (typeof p.autoFire === "boolean") s.autoFire = p.autoFire;
         if (typeof p.haptics === "boolean") s.haptics = p.haptics;
         if (p.quality === "auto" || p.quality === "high" || p.quality === "lite") s.quality = p.quality;
         if (p.reducedMotion === "system" || p.reducedMotion === "on" || p.reducedMotion === "off") {

@@ -1,5 +1,5 @@
 import { LANE_L, LANE_R } from "../constants.js";
-import { burst, clamp } from "./fx.js";
+import { addRing, burst, clamp } from "./fx.js";
 import { spawnRunner } from "./runners.js";
 
 export function resetBuffs(state) {
@@ -70,6 +70,7 @@ export function fire(state) {
       giant: true,
       r: 14,
       homing: id === "homing",
+      fromCannon: true,
     });
     state.charge = 0;
     state.chargeReady = false;
@@ -77,6 +78,7 @@ export function fire(state) {
     state.muzzle = 1;
     state.recoil = 10;
     state.shake = Math.min(14, state.shake + 3.5);
+    addRing(state, state.cannonX, y, "#ffd15a", 62, 0.36);
     burst(state, state.cannonX, y, "#ffe08a", 14, 160);
     return;
   }
@@ -90,6 +92,7 @@ export function fire(state) {
       const spawned = spawnRunner(state, 0, state.cannonX, y, {
         vx: Math.sin(a) * speed * 0.62,
         vy: -Math.cos(a) * speed * (0.96 + state.rng() * 0.06),
+        fromCannon: true,
       });
       if (spawned) any = true;
     }
@@ -105,6 +108,7 @@ export function fire(state) {
       maxHp: 4,
       r: 11,
       bomb: true,
+      fromCannon: true,
     });
     if (spawned) {
       noteShot(state, 8);
@@ -121,6 +125,7 @@ export function fire(state) {
       const spawned = spawnRunner(state, 0, x, y, {
         vx: (state.rng() * 2 - 1) * 8,
         vy: -speed * (0.98 + state.rng() * 0.06),
+        fromCannon: true,
       });
       if (spawned) any = true;
     }
@@ -136,6 +141,7 @@ export function fire(state) {
       maxHp: 4,
       r: 8.5,
       beam: true,
+      fromCannon: true,
     });
     if (spawned) {
       noteShot(state, 6);
@@ -152,6 +158,7 @@ export function fire(state) {
       hp,
       maxHp: hp,
       r: 12,
+      fromCannon: true,
     });
     if (spawned) noteShot(state, 7);
     return;
@@ -163,6 +170,7 @@ export function fire(state) {
     vx: (state.rng() * 2 - 1) * 18,
     vy: -state.tune.playerSpeed * (0.96 + state.rng() * 0.08),
     homing: id === "homing",
+    fromCannon: true,
   });
   if (spawned) noteShot(state, 5);
 }
