@@ -1,4 +1,4 @@
-const CACHE = "mob-rush-v1";
+const CACHE = "mob-rush-v2";
 const ASSETS = [
   "./",
   "./index.html",

@@ -17,6 +17,7 @@
   <div id="safe-probe"></div>
   <div id="stage">
     <canvas id="game"></canvas>
+    <div id="threat"></div>
     <div id="flash"></div>
     <div id="buffs" hidden></div>
     <div id="tutorial" hidden>
@@ -40,7 +41,7 @@
       <button id="pause" type="button" aria-label="Pause game">II</button>
       <button id="settings-btn" type="button" aria-label="Settings">OPT</button>
       <button id="mute" type="button" aria-pressed="false" aria-label="Toggle sound">SFX</button>
-      <button id="restart" type="button">RESTART</button>
+      <button id="restart" type="button">RESET</button>
     </header>
     <div id="overlay">
       <div class="card">
@@ -71,6 +72,10 @@
             <span>MUSIC VOLUME</span>
             <input id="opt-music" type="range" min="0" max="100" step="5" value="45" />
           </label>
+          <div class="setting-row">
+            <span>AUTO-FIRE</span>
+            <button id="opt-autofire" type="button" class="chip" aria-pressed="true">ON</button>
+          </div>
           <div class="setting-row">
             <span>HAPTICS</span>
             <button id="opt-haptics" type="button" class="chip" aria-pressed="true">ON</button>
