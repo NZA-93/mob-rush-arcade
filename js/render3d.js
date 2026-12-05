@@ -28,7 +28,7 @@ import {
   SpriteMaterial,
   Vector3,
   WebGLRenderer,
-} from "./vendor/three.module.js";
+} from "./vendor/three.slim.min.js";
 import { BUFFS } from "./buffs.js";
 import { MAX_PARTICLES, MAX_RUNNERS, VIEW_W } from "./constants.js";
 
@@ -41,11 +41,23 @@ const MAX_FLOATS = 24;
 
 const BLUE = new Color("#2f8cff");
 const BLUE_HOT = new Color("#8fd0ff");
+const CB_BLUE = new Color("#0088ee");
+const CB_BLUE_HOT = new Color("#7ee8ff");
 const RED = new Color("#ff3352");
 const RED_DIM = new Color("#c4203c");
+const CB_RED = new Color("#ff8800");
+const CB_RED_DIM = new Color("#cc5500");
+const FAST_RED = new Color("#ff7038");
+const CB_FAST_RED = new Color("#ffbe33");
+const ARMOR_RED = new Color("#9e1f3a");
+const CB_ARMOR_RED = new Color("#994400");
+const SPLIT_RED = new Color("#d946ef");
+const BOSS_RED = new Color("#ff1848");
+const CB_BOSS_RED = new Color("#ff6200");
 const GOLD = new Color("#ffd15a");
 const BOMB = new Color("#ff8a2a");
 const PIERCE = new Color("#d7f1ff");
+const BEAM = new Color("#5affd4");
 const ICE = new Color("#9aefff");
 const tmpColor = new Color();
 
@@ -303,9 +315,10 @@ export function createView(canvas) {
   );
   muzzle.position.set(0, 0.46, -0.82);
   const pips = [];
+  const pipGeo = new IcosahedronGeometry(0.055, 0);
   for (let i = 0; i < 5; i++) {
     const pip = new Mesh(
-      new IcosahedronGeometry(0.055, 0),
+      pipGeo,
       new MeshStandardMaterial({ color: 0x243044, emissive: 0x000000, roughness: 0.4 })
     );
     pip.position.set(-0.28 + i * 0.14, 0.68, 0);
@@ -468,14 +481,15 @@ export function createView(canvas) {
     roughness: 0.4,
     metalness: 0.15,
   });
+  const gatePostGeo = new BoxGeometry(0.1, 0.78, 0.1);
+  const gateBarGeo = new BoxGeometry(1, 0.12, 0.1);
   function makeGate() {
     const group = new Group();
     const good = gateMatGood.clone();
     const bad = gateMatBad.clone();
-    const postGeo = new BoxGeometry(0.1, 0.78, 0.1);
-    const left = new Mesh(postGeo, good);
-    const right = new Mesh(postGeo, good);
-    const bar = new Mesh(new BoxGeometry(1, 0.12, 0.1), good);
+    const left = new Mesh(gatePostGeo, good);
+    const right = new Mesh(gatePostGeo, good);
+    const bar = new Mesh(gateBarGeo, good);
     left.castShadow = right.castShadow = bar.castShadow = true;
     left.position.y = right.position.y = 0.39;
     bar.position.y = 0.78;
@@ -489,9 +503,10 @@ export function createView(canvas) {
   for (let i = 0; i < MAX_GATES; i++) gatePool.push(makeGate());
 
   const obsMat = new MeshStandardMaterial({ map: hazardTexture(), roughness: 0.55, metalness: 0.05 });
+  const obsGeo = new BoxGeometry(1, 0.42, 0.28);
   const obsPool = [];
   for (let i = 0; i < MAX_OBS; i++) {
-    const mesh = new Mesh(new BoxGeometry(1, 0.42, 0.28), obsMat);
+    const mesh = new Mesh(obsGeo, obsMat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.visible = false;
@@ -500,15 +515,17 @@ export function createView(canvas) {
   }
 
   const cardPool = [];
+  const cardSlabGeo = new BoxGeometry(1.15, 0.72, 0.07);
+  const cardFaceGeo = new PlaneGeometry(1.05, 0.62);
   function makeCard() {
     const group = new Group();
     const slab = new Mesh(
-      new BoxGeometry(1.15, 0.72, 0.07),
+      cardSlabGeo,
       new MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.08, emissive: 0x111111 })
     );
     slab.castShadow = true;
     const face = new Mesh(
-      new PlaneGeometry(1.05, 0.62),
+      cardFaceGeo,
       new MeshBasicMaterial({ transparent: true, depthWrite: false })
     );
     face.position.z = 0.05;
@@ -626,17 +643,32 @@ export function createView(canvas) {
       phaseArray[n] = r.phase || 0;
       squashArray[n] = r.squash || 0;
       stretchArray[n] = stretch;
+      const cb = !!state.colorBlind;
       if (r.team === 1) {
-        tmpColor.copy(freeze ? ICE : RED);
-        if (!freeze && r.hp > 1) tmpColor.lerp(RED_DIM, 0.25);
+        if (freeze) {
+          tmpColor.copy(ICE);
+        } else if (r.kind === "boss") {
+          tmpColor.copy(cb ? CB_BOSS_RED : BOSS_RED).lerp(GOLD, 0.25 + 0.2 * Math.sin((state.time || 0) * 8));
+        } else if (r.kind === "splitter") {
+          tmpColor.copy(SPLIT_RED);
+        } else if (r.kind === "armored") {
+          tmpColor.copy(cb ? CB_ARMOR_RED : ARMOR_RED);
+        } else if (r.kind === "fast") {
+          tmpColor.copy(cb ? CB_FAST_RED : FAST_RED);
+        } else {
+          tmpColor.copy(cb ? CB_RED : RED);
+          if (r.hp > 1) tmpColor.lerp(cb ? CB_RED_DIM : RED_DIM, 0.25);
+        }
       } else if (r.giant) {
         tmpColor.copy(GOLD);
+      } else if (r.beam) {
+        tmpColor.copy(BEAM);
       } else if (r.bomb) {
         tmpColor.copy(BOMB);
       } else if (r.maxHp >= 6) {
         tmpColor.copy(PIERCE);
       } else {
-        tmpColor.copy(BLUE).lerp(BLUE_HOT, 0.5 + 0.5 * Math.sin(r.phase || 0));
+        tmpColor.copy(cb ? CB_BLUE : BLUE).lerp(cb ? CB_BLUE_HOT : BLUE_HOT, 0.5 + 0.5 * Math.sin(r.phase || 0));
       }
       blobs.setColorAt(n, tmpColor);
       n += 1;
@@ -671,7 +703,7 @@ export function createView(canvas) {
       const k = s.age / s.life;
       const radius = s.r * S * BLOB_SCALE * (1.1 + k * 2.4);
       splats.setMatrixAt(n, shadowMatrix(p.x, p.z, radius));
-      tmpColor.set(s.team === 0 ? "#7ec8ff" : "#ff6d88");
+      tmpColor.set(s.team === 0 ? "#7ec8ff" : state.colorBlind ? "#ffaa44" : "#ff6d88");
       splats.setColorAt(n, tmpColor);
       n += 1;
     }
@@ -725,13 +757,24 @@ export function createView(canvas) {
       slot.bar.scale.x = width;
       slot.bar.position.x = 0;
       const bad = g.kind === "sub" || g.kind === "div";
+      const cb = !!state.colorBlind;
       const mat = bad ? slot.bad : slot.good;
+      if (bad) {
+        mat.color.setHex(cb ? 0x4a2a0e : 0x3a1822);
+        mat.emissive.setHex(cb ? 0x9c4a08 : 0x6a1830);
+      } else {
+        mat.color.setHex(cb ? 0x0e3452 : 0x18324a);
+        mat.emissive.setHex(cb ? 0x0b6aa8 : 0x14586a);
+      }
       slot.left.material = slot.right.material = slot.bar.material = mat;
       const flash = g.flash || 0;
       mat.emissiveIntensity = 0.55 + flash * 0.8;
-      const key = `${g.label}|${bad ? "b" : "g"}`;
+      const rawLabel = g.boost ? `${g.label} >>` : g.pulse ? `* ${g.label} *` : g.label;
+      const labelText = cb && bad ? `! ${rawLabel}` : rawLabel;
+      const key = `${labelText}|${bad ? "b" : g.boost ? "z" : "g"}|${cb ? 1 : 0}`;
       if (slot.key !== key) {
-        paintLabel(liveMap(slot.label.material, 256, 96), g.label, bad ? "#ffd0dc" : "#e9fff4");
+        const textColor = bad ? (cb ? "#ffdcb3" : "#ffd0dc") : g.boost ? "#9ef6ff" : "#e9fff4";
+        paintLabel(liveMap(slot.label.material, 256, 96), labelText, textColor);
         slot.key = key;
       }
       slot.label.position.set(0, 1.02, 0);
@@ -858,12 +901,14 @@ export function createView(canvas) {
     } else powerL.visible = false;
     if (state.enemyPower > 0) {
       const p = world(state.cen1x, state.cen1y, layout);
-      showSprite(powerR, String(state.enemyPower), "#ffd5de", p.x, 0.72, p.z, 0.7, 0.32, 0.95);
+      showSprite(powerR, String(state.enemyPower), state.colorBlind ? "#ffdfa8" : "#ffd5de", p.x, 0.72, p.z, 0.7, 0.32, 0.95);
     } else powerR.visible = false;
 
     let bannerText = "";
     if (state.phase === "clear") bannerText = "CLEARED";
-    else if (state.introT > 0.05 && state.phase === "play") bannerText = `LEVEL ${state.level}`;
+    else if (state.introT > 0.05 && state.phase === "play") {
+      bannerText = state.isBoss ? `BOSS · L${state.level}` : `LEVEL ${state.level}`;
+    }
     if (bannerText) {
       const p = world(VIEW_W * 0.5, layout.viewH * 0.42, layout);
       showSprite(banner, bannerText, "#f4f7ff", p.x, 1.3, p.z, 2.4, 0.7, state.phase === "clear" ? 1 : state.introT);
@@ -914,10 +959,26 @@ export function createView(canvas) {
     if (disposeGpu) renderer.renderLists.dispose();
   }
 
+  let appliedZone = "";
+
+  function applyZone(zone) {
+    if (!zone || zone.id === appliedZone) return;
+    appliedZone = zone.id;
+    const p = zone.palette;
+    scene.background.setHex(p.bg);
+    scene.fog.color.setHex(p.bg);
+    renderer.setClearColor(p.bg, 1);
+    ground.material.color.setHex(p.ground);
+    railMat.color.setHex(p.rail);
+    fort.material.color.setHex(p.fort);
+    battlement.material.color.setHex(p.battlement);
+  }
+
   function draw(state) {
     const gl = renderer.getContext();
     if (!gl || gl.isContextLost()) return;
     if (state.quality !== applied) applyQuality(state.quality);
+    if (state.zone) applyZone(state.zone);
     jellyUniforms.uTime.value = state.time || 0;
     jellyUniforms.uWobble.value = state.reduced ? 0.25 : 1;
     placeCamera(state);

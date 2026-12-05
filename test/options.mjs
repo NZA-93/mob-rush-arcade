@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { BUFFS } from "../js/buffs.js";
-import { columnAim, createState, beginRun, spawnRunner, step } from "../js/sim.js";
+import { columnAim, createState, beginRun, clearRunners, loadLevel, spawnRunner, step } from "../js/sim.js";
+import { zoneFor } from "../js/zones.js";
 
 function fresh() {
   const state = createState();
@@ -103,5 +104,64 @@ for (let i = 0; i < 60 * 8; i++) {
 assert.equal(aimed.shot, null, "staying on the multiplier does not collect a card");
 assert.equal(aimed.shieldT, 0);
 assert.equal(aimed.freezeT, 0);
+
+// New Phase 2 cards: clone (SURGE), laser (BEAM), overdrive (GIANT+).
+{
+  const s = fresh();
+  s.shot = { id: "clone", t: 10, max: 10 };
+  s.fireCd = 0;
+  const beforeClone = countTeam(s, 0);
+  step(s, 1 / 60, { firing: true });
+  assert.equal(countTeam(s, 0) - beforeClone, 2, "clone card fires twin runners");
+}
+{
+  const s = fresh();
+  s.shot = { id: "laser", t: 10, max: 10 };
+  s.fireCd = 0;
+  step(s, 1 / 60, { firing: true });
+  const beam = s.runners.find((r) => r.alive && r.team === 0 && r.beam);
+  assert.ok(beam, "laser card spawns a beam runner");
+  assert.equal(beam.hp, 4);
+}
+{
+  const s = fresh();
+  s.shot = { id: "spread", t: 6, max: 12 };
+  s.cards.push({ x: s.cannonX, y: s.cannonY, kind: "overdrive", group: 11, vy: 10, alive: true });
+  step(s, 1 / 60, { firing: false });
+  assert.equal(s.shot.id, "spread", "overdrive does not replace active shot");
+  assert.ok(s.overdriveT > 0, "overdrive timer activates");
+}
+
+// Enemy splitter splits on combat death.
+{
+  const s = fresh();
+  clearRunners(s);
+  s.windup = 99;
+  const sp = spawnRunner(s, 1, 200, 320, { kind: "splitter", hp: 2, vx: 0, vy: 0 });
+  spawnRunner(s, 0, 200, 320, { hp: 2, vx: 0, vy: 0 });
+  step(s, 1 / 60, { firing: false });
+  assert.equal(sp.alive, false);
+  assert.equal(countTeam(s, 1), 2, "splitter spawns 2 children on combat kill");
+}
+
+// Zones and boss levels every 5th level.
+{
+  assert.equal(zoneFor(1).id, "neon");
+  assert.equal(zoneFor(5).isBoss, true);
+  assert.equal(zoneFor(6).id, "forge");
+  assert.equal(zoneFor(11).id, "cryo");
+  assert.equal(zoneFor(16).id, "toxic");
+  assert.equal(zoneFor(21).id, "citadel");
+
+  const s = fresh();
+  loadLevel(s, 5);
+  s.phase = "play";
+  s.windup = 0;
+  assert.equal(s.isBoss, true);
+  s.base.hp = Math.floor(s.base.max * 0.65);
+  step(s, 1 / 60, { firing: false });
+  assert.equal(s.bossPhase, 1, "boss base threshold spawns phase 1 titan");
+  assert.ok(s.runners.some((r) => r.alive && r.team === 1 && r.kind === "boss"));
+}
 
 console.log("options ok");

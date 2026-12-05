@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 5173",
-    "test": "node test/balance.mjs"
+    "test": "node test/balance.mjs && node test/options.mjs && node test/runs.mjs && node test/sweep.mjs",
+    "test:soak": "node test/soak.mjs"
   }
 }

@@ -89,6 +89,45 @@ canvas {
 
 #buffs[hidden] { display: none; }
 
+#tutorial {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(8, 16, 32, 0.86);
+  border: 1px solid rgba(60, 240, 255, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+#tutorial[hidden] { display: none; }
+
+#tutorial-text {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #e9fbff;
+}
+
+#tutorial-skip {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  font: 800 10px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
 #hud {
   position: absolute;
   top: 0;
@@ -131,19 +170,21 @@ canvas {
   pointer-events: auto;
   border: 0;
   border-radius: 999px;
-  min-height: 36px;
-  padding: 0 12px;
-  font: 800 12px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  min-height: 34px;
+  padding: 0 10px;
+  font: 800 11px/1 "Trebuchet MS", "Segoe UI", sans-serif;
   letter-spacing: 0.08em;
   color: #071018;
   background: var(--cyan);
   cursor: pointer;
 }
 
-#mute {
+#mute,
+#pause,
+#settings-btn {
   background: rgba(255, 255, 255, 0.14);
   color: var(--ink);
-  min-width: 44px;
+  min-width: 36px;
 }
 
 #mute[aria-pressed="true"] {
@@ -152,8 +193,10 @@ canvas {
 }
 
 body[data-phase="menu"] #restart,
-body[data-phase="dead"] #restart {
-  visibility: hidden;
+body[data-phase="dead"] #restart,
+body[data-phase="menu"] #pause,
+body[data-phase="dead"] #pause {
+  display: none;
 }
 
 #overlay {
@@ -234,9 +277,72 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
-#start {
+.records-line {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfe6ff;
+  letter-spacing: 0.04em;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0 0 14px;
+  text-align: left;
+}
+
+.summary .cell {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.summary .cell span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--dim);
+  font-weight: 700;
+}
+
+.summary .cell b {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary .pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(61, 255, 176, 0.18);
+  color: var(--good);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+}
+
+.summary .cell.wide {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#start,
+.primary-btn {
   width: 100%;
-  min-height: 52px;
+  min-height: 50px;
   border: 0;
   border-radius: 14px;
   background: var(--cyan);
@@ -246,7 +352,89 @@ h1 {
   cursor: pointer;
 }
 
+#settings-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+  background: rgba(5, 8, 16, 0.78);
+}
+
+#settings-sheet[hidden] { display: none; }
+
+.sheet-card h2 {
+  margin: 6px 0 14px;
+  font-size: 26px;
+  letter-spacing: 0.06em;
+}
+
+.setting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #d4e3ff;
+}
+
+.setting-row input[type="range"] {
+  width: 120px;
+  accent-color: var(--cyan);
+}
+
+.chip {
+  min-width: 78px;
+  min-height: 30px;
+  border: 1px solid rgba(120, 210, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font: 800 11px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  background: rgba(60, 240, 255, 0.22);
+  border-color: var(--cyan);
+  color: #e8fcff;
+}
+
+.actions .secondary {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid rgba(120, 210, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: 800 13px/1 "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.actions .secondary[hidden],
+.summary[hidden],
+.records-line[hidden] {
+  display: none;
+}
+
 #start:focus-visible,
+.actions .secondary:focus-visible,
 #hud button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;

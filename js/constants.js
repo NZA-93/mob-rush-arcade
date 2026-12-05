@@ -16,3 +16,6 @@ export const SCORE_CLEAR = 300;
 
 export const BEST_KEY = "mob-rush-best";
 export const MUTE_KEY = "mob-rush-mute";
+export const RECORDS_KEY = "mob-rush-records";
+export const SETTINGS_KEY = "mob-rush-settings";
+export const TUTORIAL_KEY = "mob-rush-tutorial-done";

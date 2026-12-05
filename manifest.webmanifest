@@ -1,0 +1,19 @@
+{
+  "name": "Mob Rush",
+  "short_name": "Mob Rush",
+  "description": "Portrait arcade crowd shooter. Aim the cannon, multiply through gates, grab timed shots, and break the enemy base.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
