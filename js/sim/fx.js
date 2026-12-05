@@ -24,6 +24,19 @@ export function addSplat(state, x, y, team, radius) {
   s.r = radius;
 }
 
+export function addRing(state, x, y, color, maxRadius = 64, life = 0.42) {
+  if (!state.rings) return;
+  const r = state.rings[state.ringI];
+  state.ringI = (state.ringI + 1) % state.rings.length;
+  r.alive = true;
+  r.age = 0;
+  r.life = life;
+  r.x = x;
+  r.y = y;
+  r.maxR = maxRadius;
+  r.color = color;
+}
+
 export function burst(state, x, y, color, n, speed) {
   const lite = state.quality === "lite";
   const count = lite ? Math.min(n, 3) : n;
@@ -104,6 +117,16 @@ export function updateFx(state, dt) {
     if (!s.alive) continue;
     s.age += dt;
     if (s.age >= s.life) s.alive = false;
+  }
+
+  const rings = state.rings;
+  if (rings) {
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i];
+      if (!r.alive) continue;
+      r.age += dt;
+      if (r.age >= r.life) r.alive = false;
+    }
   }
 }
 

@@ -35,6 +35,7 @@ const settingsBtn = document.getElementById("settings-btn");
 const restartBtn = document.getElementById("restart");
 const muteBtn = document.getElementById("mute");
 const buffsEl = document.getElementById("buffs");
+const threatEl = document.getElementById("threat");
 const flashEl = document.getElementById("flash");
 
 const tutorialEl = document.getElementById("tutorial");
@@ -44,6 +45,7 @@ const tutorialSkipBtn = document.getElementById("tutorial-skip");
 const settingsSheet = document.getElementById("settings-sheet");
 const optSfx = document.getElementById("opt-sfx");
 const optMusic = document.getElementById("opt-music");
+const optAutoFire = document.getElementById("opt-autofire");
 const optHaptics = document.getElementById("opt-haptics");
 const optQuality = document.getElementById("opt-quality");
 const optMotion = document.getElementById("opt-motion");
@@ -96,6 +98,8 @@ function applySettings() {
 
   optSfx.value = String(Math.round(settings.sfxVolume * 100));
   optMusic.value = String(Math.round(settings.musicVolume * 100));
+  optAutoFire.setAttribute("aria-pressed", settings.autoFire ? "true" : "false");
+  optAutoFire.textContent = settings.autoFire ? "ON" : "OFF";
   optHaptics.setAttribute("aria-pressed", settings.haptics ? "true" : "false");
   optHaptics.textContent = settings.haptics ? "ON" : "OFF";
   optQuality.textContent = settings.quality.toUpperCase();
@@ -160,10 +164,12 @@ function syncTutorial() {
     if (state.cardsTaken > 0 || state.base.hp < state.base.max * 0.55) tutorialStep = 3;
   }
   const copy = [
-    "STEP 1/4: Drag left/right to aim and hold to fire.",
+    settings.autoFire
+      ? "STEP 1/4: Drag or move left/right to aim your railgun."
+      : "STEP 1/4: Drag left/right to aim and hold to fire.",
     "STEP 2/4: Aim through green x2 / +10 gates to multiply.",
-    "STEP 3/4: Steer into a falling option card for a timed shot.",
-    "STEP 4/4: Break the enemy base before red reaches your cannon!",
+    "STEP 3/4: Shoot or catch glowing bonus crates for power-ups!",
+    "STEP 4/4: Break the enemy citadel before red reaches your cannon!",
   ];
   tutorialTextEl.textContent = copy[tutorialStep] || "";
   tutorialEl.hidden = false;
@@ -455,7 +461,7 @@ function inputState() {
   return {
     aimX,
     move,
-    firing: !paused && state.phase === "play" && (firing || keyFire),
+    firing: !paused && state.phase === "play" && (settings.autoFire || firing || keyFire),
   };
 }
 
@@ -495,6 +501,8 @@ function syncHud(force) {
   const flash = state.flash || 0;
   flashEl.style.opacity = flash > 0.02 ? String(Math.min(0.45, flash * 0.5)) : "0";
   flashEl.style.background = `rgb(${state.flashRGB || "255,255,255"})`;
+  const danger = state.phase === "play" && !paused && state.threat > 0.55 ? (state.threat - 0.55) / 0.45 : 0;
+  threatEl.style.opacity = danger > 0.02 ? String(Math.min(0.62, danger * 0.65)) : "0";
 }
 
 let last = performance.now();
@@ -662,6 +670,10 @@ optSfx.addEventListener("input", () => {
 optMusic.addEventListener("input", () => {
   audio.unlock();
   settings.musicVolume = Number(optMusic.value) / 100;
+  persistSettings();
+});
+optAutoFire.addEventListener("click", () => {
+  settings.autoFire = !settings.autoFire;
   persistSettings();
 });
 optHaptics.addEventListener("click", () => {

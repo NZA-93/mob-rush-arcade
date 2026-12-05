@@ -126,6 +126,16 @@ export function createState() {
       r: 6,
     })),
     splatI: 0,
+    rings: Array.from({ length: 16 }, () => ({
+      alive: false,
+      age: 0,
+      life: 0.42,
+      x: 0,
+      y: 0,
+      maxR: 64,
+      color: "#3cf0ff",
+    })),
+    ringI: 0,
     sfx: {
       shoot: 0,
       good: 0,

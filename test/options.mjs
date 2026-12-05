@@ -164,4 +164,18 @@ assert.equal(aimed.freezeT, 0);
   assert.ok(s.runners.some((r) => r.alive && r.team === 1 && r.kind === "boss"));
 }
 
+// Shooting a bonus card mid-lane claims it after 4 hits.
+{
+  const s = fresh();
+  clearRunners(s);
+  s.windup = 99;
+  s.cards.push({ x: 200, y: 360, kind: "rapid", group: 42, vy: 0, hits: 0, need: 4, alive: true });
+  for (let i = 0; i < 4; i++) {
+    spawnRunner(s, 0, 200 + (i - 1.5) * 4, 360, { vy: 0, vx: 0, hp: 1 });
+  }
+  step(s, 1 / 60, { firing: false });
+  assert.equal(s.shot?.id, "rapid", "shooting a bonus card claims it mid-lane");
+  assert.equal(s.cards.length, 0);
+}
+
 console.log("options ok");
